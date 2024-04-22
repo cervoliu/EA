@@ -1,0 +1,102 @@
+from __future__ import print_function
+from keystone import *
+from processUtils import strip_labels_and_comments, parseObjDump2AsmByte
+import os
+import subprocess
+import sys
+
+# ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
+# ks = Ks(KS_ARCH_ARM, KS_MODE_ARM)
+ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
+
+# input: asm str ; output: asm str represent in byte
+def asmStr2Byte_keystone(asm: str) -> str:
+    asm = strip_labels_and_comments(asm)
+    # print(asm)
+    encoding, _ = ks.asm(asm)
+    result = ""
+    if encoding is None:
+        return ""
+    for i in encoding:
+        result += f"{i:02X}"
+    return result
+
+def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") -> str:
+    asm = strip_labels_and_comments(asm)
+    # get bytes from clang
+    # dump to tmp and run clang
+    with open(tmpAsmPath, "w") as f:
+        f.write(asm)
+    clangCmd = f"clang -c -target aarch64-none {tmpAsmPath} -o {tmpObjPath}"
+    clangProcess = subprocess.run(clangCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if(clangProcess.returncode == 0):
+        # run llvm objdump
+        objDumpCmd = f"llvm-objdump-14 -d {tmpObjPath}" 
+        llvmObjDumpProcess = clangProcess = subprocess.run(objDumpCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if(llvmObjDumpProcess.returncode == 0):
+            # get result
+            objDumpStr = llvmObjDumpProcess.stdout.decode()
+            byteStr = parseObjDump2AsmByte(objDumpStr)
+            return byteStr
+        else:
+            print(llvmObjDumpProcess.stderr.decode())
+            sys.exit(-1)
+    else:
+        if clangProcess.stderr:
+            print(clangProcess.stderr.decode())
+        else:
+            print(clangProcess.stdout.decode())
+        sys.exit(-1)
+
+def asmStr2Byte(asm: str, method="clang") -> str:
+    # print(f"Using method {method} translating {asm}")
+    if method == "clang":
+        convert = asmStr2Byte_clang
+    elif method == "keystone":
+        convert = asmStr2Byte_keystone
+    else:
+        print(f"Err: invalid method `{method}` for asmFile2Byte.")
+        return None
+
+    return convert(asm)
+
+
+def asmFile2Byte(path: str, method="clang", delim="") -> str:
+    if not os.path.isfile(path):
+        print(f"ERROR: {path} is not a file.")
+        sys.exit(1)
+
+    if delim and method != "clang":
+        print(f"ERROR: {method} is not capable of delimeter.")
+        sys.exit(1)
+
+    result = ""
+    with open(path, "r") as f:
+        # content = f.read()
+        # result = asmStr2Byte(content, method=method) 
+        if delim:
+            for line in f:
+                asmByte = asmStr2Byte(line, method=method)
+                if asmByte:
+                    result += asmByte + delim
+        else:
+            content = f.read()
+            result = asmStr2Byte(content, method=method) 
+        return result
+
+
+if __name__ == '__main__':
+    method = "keystone"
+    asmStr = '''
+    cmp x0, x1
+    b.ne l
+    add x0, x0, #1
+l:
+    add x0, x0, x1
+    ret
+'''
+    print(f"Origin Asm: {asmStr}")
+    print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
+    file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
+    print(f"Test converting same str in file {file_path}")
+    print(f"Convert to {asmFile2Byte(file_path, method=method)}")
