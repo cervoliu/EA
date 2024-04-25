@@ -22,7 +22,7 @@ The [asm2Byte](src/preProcess/asm2byte.py) version maybe used with [clang](https
 * llvm          (optional)   >= 12
 ```
 
-For ubuntu 20.04, run
+For ubuntu 22.04, run
 
 ```
 $ git clone https://github.com/JonathanSalwan/Triton
