@@ -33,4 +33,39 @@ $ make -j3
 $ sudo make install
 ```
 
+Note: maybe `python setup.py` also help.
+
+
 Other platform are untested; you can try to use them, but YMMV.
+
+## Run
+
+First, change the python command in `src/symbolic_engine/checkAArch64_SE.py` from
+
+```python
+    sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
+```
+
+to
+
+```python
+    sys.path.append('/YOUR_GIT_DIR_LOCATION/src/preProcess')
+```
+
+For `src/testers/symbolic_engine/test.py`, to
+
+```python
+    sys.path.append('/YOUR_GIT_DIR_LOCATION/src/symbolic_engine')
+```
+
+Then run
+
+```
+    python src/testers/symbolic_engine/test.py
+```
+
+to test and run everything.
+
+## AArch64 semantics reference
+
+For AArch64 semantics, reference [this doc](docs/ISA_v82A_A64_xml_00bet3.2_OPT.pdf).

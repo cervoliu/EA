@@ -544,10 +544,11 @@ class symbolic_engine:
         self.resetAll()
         self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2, pc)
-        self.checkResultEquivalence(result_code1, result_code2)
+        check_result = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
+        return check_result
 
 
 

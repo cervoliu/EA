@@ -45,12 +45,6 @@ class symbolic_engine:
     def symbolize_inputs(self, seed):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
-        # self.ctx.concretizeAllRegister()
-        # self.ctx.concretizeAllMemory()
-        # for address, value in list(seed.items()):
-        #     self.ctx.setConcreteMemoryValue(address, value)
-        #     self.ctx.symbolizeMemory(MemoryAccess(address, CPUSIZE.BYTE))
-        #     self.ctx.symbolizeMemory(MemoryAccess(address+1, CPUSIZE.BYTE))
         
         """Seed registers for taken branches."""
         for reg, value in list(seed.items()):
@@ -221,108 +215,9 @@ class symbolic_engine:
         self.logger.info(runningTimtStr)
         return result
 
-
-
-def simbolicExecution(engine: symbolic_engine, path: str, pc=DEF_START_ADDRESS):
-    return engine.symbolicExecution(path, pc)
-    
-
-def checkEquivalence(path1, path2):
-    # print(f"==== Comparing {path1} and {path2} ====")
-    engine = symbolic_engine()
-    engine.check2AsmEquivalence(path1, path2)
-    # print(f"==== Emulating {path1} ====")
-    # x0_code1 = simbolicExecution(engine, path1)
-    # # print(engine.ctx.liftToSMT(x0_code1[0]))
-    # # print(f"==== Emulating {path2} ====")
-    # x0_code2 = simbolicExecution(engine, path2)
-    # engine.checkResultEquivalence(x0_code1, x0_code2)
-    # print(engine.ctx.liftToSMT(x0_code2[0]))
-    # constraint = (x0_code1[0].getAst() != x0_code2[0].getAst())
-    # model, status, solvingTime = engine.ctx.getModel(constraint, status=True, timeout=0)
-    # if not status:
-    #     print("RESULT: Equal.")
-    # else:
-    #     print("RESULT: Inequal.")
-    #     if not model:
-    #         print("Any value can result in inequality.")
-    #     else:
-    #         print(f"Counterexample: {model}.")
-    # # endif
-    # print(f"Solving Time: {solvingTime}ms.")
-
-
 if __name__ == "__main__":
     engine = symbolic_engine(bound=4, solveMethod='merge')
-    print("---- InEq Test. ----")
-    """InEq"""
-    prefix = "/home/arm64/Desktop/EA/data/inEqTests"
-    # asmFile1 = f"{prefix}/p7.s"
-    # asmFile2 = f"{prefix}/p7_add1.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # ineq2
-    asmFile1 = f"{prefix}/p13_add1.s"
-    asmFile2 = f"{prefix}/p13.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # ineq2
-    # asmFile1 = f"{prefix}/p23_del1.s"
-    # asmFile2 = f"{prefix}/p23.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # ineq2
-    # asmFile1 = f"{prefix}/p25_change1.s"
-    # asmFile2 = f"{prefix}/p25.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
-    # print("---- Eq Test. ----")
-    # """Eq"""
-    # # p21
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/p21_cycle_64_asplos13.s"
-    # asmFile2 = f"{prefix}/p21_cycle_64.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # p25
-    # asmFile1 = f"{prefix}/p25_eor.s"
-    # asmFile2 = f"{prefix}/p25_modify.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # jmp contained
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/b.s"
-    # asmFile2 = f"{prefix}/b_res.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # csel
-    # asmFile1 = f"{prefix}/csel_b.s"
-    # asmFile2 = f"{prefix}/csel.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # p10
-    # asmFile1 = f"{prefix}/p10_add1.s"
-    # asmFile2 = f"{prefix}/p10_eq_64.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # p13
-    # asmFile1 = f"{prefix}/p13_add1.s"
-    # asmFile2 = f"{prefix}/p13.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # loop
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/loop.s"
-    # asmFile2 = f"{prefix}/loop.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # p23
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/p23 _add1.s"
-    # asmFile2 = f"{prefix}/p23.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-
-    # # print("---- Memory Test. ----")
-    # # """Mem Test"""
-    # # prefix = "/home/arm64/Desktop/EA/data/memoryTests"
-    # # # arraySum
-    # # asmFile1 = f"{prefix}/sumArray.s"
-    # # asmFile2 = f"{prefix}/sumArray_ident.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-
-
     print("---- Tmp Test. ----")
-    """Mem Test"""
     prefix = "/home/arm64/Desktop/EA/data/tmpTests"
     # arraySum
     asmFile1 = f"{prefix}/tmp1.s"
