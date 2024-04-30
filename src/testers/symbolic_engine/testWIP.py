@@ -1,5 +1,5 @@
 import sys
-sys.path.append('/home/arm64/Desktop/EA/src/symbolic_engine')
+sys.path.append('/home/q1w2e3r4/EA/EA/src/symbolic_engine')
 from checkAArch64_SE_WIP import symbolic_engine
 
 
@@ -17,10 +17,10 @@ class TestSymbolicEngine(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod='merge')
-        self.eqDir = "/home/arm64/Desktop/EA/data/eqTests"
-        self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
-        self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
-        self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
+        self.eqDir = "/home/q1w2e3r4/EA/EA/data/eqTests"
+        self.inEqDir = "/home/q1w2e3r4/EA/EA/data/inEqTests"
+        self.memDir = "/home/q1w2e3r4/EA/EA/data/memoryTests"
+        self.tmpDir = "/home/q1w2e3r4/EA/EA/data/tmpTests"
 
     """InEq Tests"""
 

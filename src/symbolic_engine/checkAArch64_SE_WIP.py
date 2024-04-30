@@ -5,7 +5,7 @@ import time
 import re
 
 import sys
-sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
+sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
 from asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)

@@ -4,7 +4,7 @@ import logging
 import time
 
 import sys
-sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
+sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
 from asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)
@@ -218,7 +218,8 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine(bound=4, solveMethod='merge')
     print("---- Tmp Test. ----")
-    prefix = "/home/arm64/Desktop/EA/data/tmpTests"
+    prefix = "/home/q1w2e3r4/EA/EA/data/tmpTests"
+
     # arraySum
     asmFile1 = f"{prefix}/tmp1.s"
     asmFile2 = f"{prefix}/tmp2.s"
