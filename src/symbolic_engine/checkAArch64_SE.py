@@ -2,16 +2,15 @@ from triton import *
 from functools import reduce
 import logging
 import time
-
 import sys
-sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
-from asm2byte import asmFile2Byte, asmStr2Byte
+from src.preProcess.asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 DEF_START_ADDRESS = 0x40000
+
 
 def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
     asmByteStr = asmFile2Byte(path=path, method=method)
@@ -26,6 +25,7 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
         print(f"ERROR: `{path}` can not be coverted to basic block.")
         sys.exit(-1)
 
+
 class symbolic_engine:
     def __init__(self, **args) -> None:
         self.identifier = args.get('logger_name', 'SymboicExecution engine')
@@ -33,10 +33,9 @@ class symbolic_engine:
         self.bound = args.get('bound', 2)
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
-    
+
     def loadProgram(self, path, start=DEF_START_ADDRESS):
         loadAsmFile(self.ctx, path, start=start)
-        
 
     def init_ctxt(self, path):
         """Setup memory and register values."""
@@ -45,7 +44,7 @@ class symbolic_engine:
     def symbolize_inputs(self, seed):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
-        
+
         """Seed registers for taken branches."""
         for reg, value in list(seed.items()):
             self.ctx.setConcreteRegisterValue(reg, value)
@@ -124,7 +123,6 @@ class symbolic_engine:
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
-        
 
         # We start the execution with a random value where x0 is 0.
         generatedInput = list()
@@ -165,7 +163,7 @@ class symbolic_engine:
         """Check equivalence of two execution result."""
         if not result1:
             self.logger.warning("---- No execution result for file1. ----")
-        
+
         if not result2:
             self.logger.warning("---- No execution result for file2. ----")
 
@@ -173,10 +171,12 @@ class symbolic_engine:
             self.logger.info("Using merge strategy to check equivalence.")
             # try merge
             ast = self.ctx.getAstContext()
+
             def mergeVal(v1, v2):
                 val1, pc1 = v1
                 val2, pc2 = v2
-                return  ast.ite(pc1, val1, val2), ast.lor([pc1, pc2])
+                return ast.ite(pc1, val1, val2), ast.lor([pc1, pc2])
+
             # merge everything -> benifit proving, decrease cex finding
             result1 = [reduce(mergeVal, result1)]
             result2 = [reduce(mergeVal, result2)]
@@ -187,7 +187,7 @@ class symbolic_engine:
                 res1Value, pathCond1 = res1
                 res2Value, pathCond2 = res2
                 # (path1 && path2) ==> (resV1 != resV2)
-                constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2])] )
+                constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2])])
                 # constraint = (not (pathCond1 and pathCond2)) or ()
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=0)
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms.")
@@ -201,7 +201,7 @@ class symbolic_engine:
                     return False, model
             # endfor
         # endfor
-        self.logger.info("RESULT: Equal.")   
+        self.logger.info("RESULT: Equal.")
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS):
@@ -211,9 +211,10 @@ class symbolic_engine:
         x0_code2 = self.symbolicExecution(path2, pc)
         result = self.checkResultEquivalence(x0_code1, x0_code2)
         end = time.time()
-        runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
+        runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end - start))}."
         self.logger.info(runningTimtStr)
         return result
+
 
 if __name__ == "__main__":
     engine = symbolic_engine(bound=4, solveMethod='merge')
@@ -224,4 +225,3 @@ if __name__ == "__main__":
     asmFile1 = f"{prefix}/tmp1.s"
     asmFile2 = f"{prefix}/tmp2.s"
     engine.check2AsmEquivalence(asmFile1, asmFile2)
-    

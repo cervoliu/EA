@@ -3,10 +3,8 @@ from functools import reduce
 import logging
 import time
 import re
-
 import sys
-sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
-from asm2byte import asmFile2Byte, asmStr2Byte
+from src.preProcess.asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)
 
@@ -15,12 +13,14 @@ logging.basicConfig(level=logging.DEBUG,
 DEF_START_ADDRESS = 0x40000
 DEBUG = True
 
+
 def debug_print(mes: str, logger=None):
     if DEBUG:
         if logger:
             logger.info(mes)
         else:
             print(mes)
+
 
 def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
     asmByteStr = asmFile2Byte(path=path, method=method)
@@ -34,6 +34,7 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
     else:
         print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
+
 
 class symbolic_engine:
     class SOLVEMETHOD:
@@ -61,32 +62,32 @@ class symbolic_engine:
 
     def addPreCondCallback(self, function):
         self.preCondCallBack = function
-    
+
     def removePreCondCallback(self):
         self.preCondCallBack = None
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
-    
+
     def getSolverTimeOut(self):
         return self.solverTimeout
 
     def setSolveMethod(self, method: SOLVEMETHOD):
         self.solveMethod = method
-    
+
     def getSolveMethod(self):
         return self.solveMethod
 
     def clearMemCounter(self):
         self.memSymCnter = 0
         self.read_mem.clear()
-    
+
     def getMemCounter(self):
         return self.memSymCnter
 
     def incMemCounter(self):
         self.memSymCnter = self.memSymCnter + 1
-    
+
     def extractMemIndex(self, alias: str):
         match = re.search(r'mem_(\d+)', alias)
         if match:
@@ -94,7 +95,7 @@ class symbolic_engine:
         else:
             return -1  # unmatch
 
-    def readMemCallback(self, ctx: TritonContext, memAccess:MemoryAccess):
+    def readMemCallback(self, ctx: TritonContext, memAccess: MemoryAccess):
         '''Symbolize every referenced mem'''
         # Note: do not re-symbolize memory when it is already symbolized!
         if memAccess.getLeaAst() and not ctx.isMemorySymbolized(memAccess):
@@ -108,7 +109,7 @@ class symbolic_engine:
             # self.memConstraint.append(ast.variable(addrVar) == memAccess.getLeaAst())
             self.read_mem[memAlias] = memAccess
 
-    def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
+    def writeMemCallback(self, ctx, memAccess: MemoryAccess, value):
         if memAccess.getLeaAst():
             debug_print(f"collect written memory {memAccess}")
             self.write_mem.append(memAccess)
@@ -117,42 +118,41 @@ class symbolic_engine:
         # self.read_mem.clear()
         self.write_mem.clear()
         self.memConstraint.clear()
-    
+
     def resetAll(self):
         self.clearMemCounter()
         self.clearMemRecord()
 
     def getAndIncMemCounter(self):
         self.incMemCounter()
-        return self.getMemCounter()-1
+        return self.getMemCounter() - 1
 
     def setSolver(self, solver: SOLVER):
         self.ctx.setSolver(solver)
-    
+
     def getSolver(self):
         return self.ctx.getSolver()
-    
+
     def setBound(self, bound: int):
         self.logger.info(f"Set bound to {bound}.")
         self.bound = bound
 
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
-        
+
     def loadProgram(self, path, start=DEF_START_ADDRESS):
         loadAsmFile(self.ctx, path, start=start)
-    
 
     def init_ctxt(self, path):
         """Setup memory and register values."""
         self.loadProgram(path)
-
 
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
         self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
         self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+
         # self.ctx.setMode(MODE.MEMORY_ARRAY, True)
         # self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         # self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
@@ -183,8 +183,8 @@ class symbolic_engine:
                 debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
                 memAcess = MemoryAccess(addr, size)
                 # self.ctx.concretizeMemory(memAcess)
-                self.ctx.setConcreteMemoryValue(memAcess, val) 
-            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
+                self.ctx.setConcreteMemoryValue(memAcess, val)
+                #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
                 self.ctx.symbolizeMemory(memAcess)
             #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
             #     # if not self.ctx.isMemorySymbolized(memAcess):
@@ -194,8 +194,8 @@ class symbolic_engine:
             #     memAccess = self.read_mem[k]
             #     # self.ctx.symbolizeMemory(memAccess, k)
             #     self.ctx.setConcreteMemoryValue(memAccess, v, False) 
-                
-            else:   # register, note: isInstance(k, Register) is an error due to wrong api
+
+            else:  # register, note: isInstance(k, Register) is an error due to wrong api
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
                 # self.ctx.symbolizeRegister(k, k.getName())
@@ -220,7 +220,6 @@ class symbolic_engine:
 
         """Symbolize all registers."""
         symbolize_all_regs()
-        
 
         # add preCond?
         if not self.preCond and self.preCondCallBack:
@@ -229,7 +228,7 @@ class symbolic_engine:
     def seed_emulate(self, pc=DEF_START_ADDRESS):
         """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""
         bound_record = dict()
-        
+
         while pc:
             bound_record[pc] = bound_record.get(pc, 0) + 1
             if bound_record[pc] > self.bound:
@@ -279,8 +278,8 @@ class symbolic_engine:
         # process written mem, (addrAst, valueAst)
         mem4Cmp = []
         for memAccess in self.write_mem:
-            mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
-        
+            mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)))
+
         return x0_expr.getAst(), mem4Cmp, pathCondition
 
     def new_inputs(self, visitedBranches: set):
@@ -299,8 +298,10 @@ class symbolic_engine:
         # auxilary fuc
         def extractSinglePath(d):
             return {k: v for k, v in d.items() if k != 'constraint' and k != 'isTaken'}
+
         def extractPath(branches: list) -> list:
             return [extractSinglePath(d) for d in branches]
+
         def path2Immutable(path):
             return tuple([tuple(d.items()) for d in path])
 
@@ -327,7 +328,8 @@ class symbolic_engine:
                         # ====
                         # Ask for a model
                         # constraint = astCtxt.land([previousConstraints, branch['constraint']])
-                        constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.memConstraint + self.preCond )
+                        constraint = astCtxt.land(
+                            [previousConstraints, branch['constraint']] + self.memConstraint + self.preCond)
                         debug_print(f"Asking seed constraint {constraint}...")
                         models = self.ctx.getModel(constraint)
                         debug_print(f"Done seed model solving... Model: {models}")
@@ -342,7 +344,7 @@ class symbolic_engine:
                         #     else:
                         #         # Mem case
                         #         # Question: is it meaningless to symbolize the memvalue when index is arbitrary?
-                                
+
                         #         pass
                         #         # seed.update({symVar.getOrigin(): v.getValue()})
                         seed = dict()
@@ -351,7 +353,7 @@ class symbolic_engine:
                             # Save the new input as seed.
                             try:
                                 symVar = self.ctx.getSymbolicVariable(k)
-                                if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE: 
+                                if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE:
                                     # Register case
                                     seed.update({self.ctx.getRegister(symVar.getOrigin()): v.getValue()})
                                 else:
@@ -363,7 +365,8 @@ class symbolic_engine:
                                     pass
                                     # seed.update({symVar.getOrigin(): v.getValue()})
                             except TypeError as e:
-                                self.logger.warning(f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
+                                self.logger.warning(
+                                    f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
                         # endfor
                         # regular seed
                         regularSeed = dict()
@@ -377,7 +380,7 @@ class symbolic_engine:
                                 addr_val = memAccess.getAddress()
                                 regularSeed[(str(addr_val), memAccess.getSize())] = v
                                 # endif
-                            elif not isinstance(k, str):    
+                            elif not isinstance(k, str):
                                 regularSeed[k] = v
                         # endfor
                         seed = regularSeed
@@ -391,7 +394,7 @@ class symbolic_engine:
                     #     visitedBranches.add(immutable)
                     # endif
                 # endfor
-                
+
             # Update the previous constraints with true branch to keep a good path.
             previousConstraints = astCtxt.land([previousConstraints, pc.getTakenPredicate()])
             # Path record
@@ -406,7 +409,6 @@ class symbolic_engine:
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
-        
 
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
@@ -455,18 +457,20 @@ class symbolic_engine:
         """Check equivalence of two execution result."""
         if not result1:
             self.logger.warning("---- No execution result for file1. ----")
-        
+
         if not result2:
             self.logger.warning("---- No execution result for file2. ----")
 
         ast = self.ctx.getAstContext()
         if self.solveMethod == "merge":
             self.logger.info("Using merge strategy to check equivalence.")
+
             # try merge
             def mergeVal(v1, v2):
                 val1, mem1, pc1 = v1
                 val2, mem2, pc2 = v2
-                return  ast.ite(pc1, val1, val2), [], ast.lor([pc1, pc2])
+                return ast.ite(pc1, val1, val2), [], ast.lor([pc1, pc2])
+
             # merge everything -> benifit proving, decrease cex finding
             register1 = [reduce(mergeVal, result1)]
             register2 = [reduce(mergeVal, result2)]
@@ -531,7 +535,7 @@ class symbolic_engine:
         # endfor
         if timeoutCnt > 0:
             self.logger.warning(f"Waring: equal result is unsound due to {timeoutCnt} timeout tasks.")
-        self.logger.info("RESULT: Equal.")   
+        self.logger.info("RESULT: Equal.")
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS):
@@ -546,15 +550,14 @@ class symbolic_engine:
         result_code2 = self.symbolicExecution(path2, pc)
         check_result = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
-        runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
+        runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end - start))}."
         self.logger.info(runningTimtStr)
         return check_result
 
 
-
 def simbolicExecution(engine: symbolic_engine, path: str, pc=DEF_START_ADDRESS):
     return engine.symbolicExecution(path, pc)
-    
+
 
 def checkEquivalence(path1, path2):
     # print(f"==== Comparing {path1} and {path2} ====")
@@ -602,7 +605,7 @@ if __name__ == "__main__":
     # # asmFile1 = f"{prefix}/p25_change1.s"
     # # asmFile2 = f"{prefix}/p25.s"
     # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
+
     # print("---- Eq Test. ----")
     # """Eq"""
     # # p21
@@ -649,11 +652,15 @@ if __name__ == "__main__":
     # """Mem Test"""
 
     prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+
+
     def cb(ctx: TritonContext):
         # res: register value, path constriant
         x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
         x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
         return x0 == DEF_START_ADDRESS + 0x10000
+
+
     engine.addPreCondCallback(cb)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     # arraySum
@@ -674,4 +681,3 @@ if __name__ == "__main__":
     # asmFile1 = f"{prefix}/tmp1.s"
     # asmFile2 = f"{prefix}/tmp2.s"
     # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
