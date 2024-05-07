@@ -1,14 +1,11 @@
-import sys
-sys.path.append('/home/q1w2e3r4/EA/EA/src/symbolic_engine')
-from checkAArch64_SE_WIP import symbolic_engine
-
-
 #!/usr/bin/env python3
 # coding: utf-8
 """Test Symbolic Array."""
 
+from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 import unittest
 from triton import *
+from src.config import config
 
 
 class TestSymbolicEngine(unittest.TestCase):
@@ -17,10 +14,10 @@ class TestSymbolicEngine(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod='merge')
-        self.eqDir = "/home/q1w2e3r4/EA/EA/data/eqTests"
-        self.inEqDir = "/home/q1w2e3r4/EA/EA/data/inEqTests"
-        self.memDir = "/home/q1w2e3r4/EA/EA/data/memoryTests"
-        self.tmpDir = "/home/q1w2e3r4/EA/EA/data/tmpTests"
+        self.eqDir = f"{config.TEST_CASES}/eqTests"
+        self.inEqDir = f"{config.TEST_CASES}/inEqTests"
+        self.memDir = f"{config.TEST_CASES}/memoryTests"
+        self.tmpDir = f"{config.TEST_CASES}/tmpTests"
 
     """InEq Tests"""
 
@@ -111,5 +108,11 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
+
 if __name__ == "__main__":
     unittest.main()
+
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestSymbolicEngine('test_inEq1'))
+    # runner = unittest.TextTestRunner()
+    # runner.run(suite)
