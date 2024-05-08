@@ -30,6 +30,7 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
         ctx.setConcreteMemoryAreaValue(start, rawBytes)
+        pass
         return
     else:
         print(f"ERROR: `{path}` can not be coverted.")
@@ -181,14 +182,14 @@ class symbolic_engine:
                 addr = int(addrStr)
                 val = v
                 debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
-                memAcess = MemoryAccess(addr, size)
-                # self.ctx.concretizeMemory(memAcess)
-                self.ctx.setConcreteMemoryValue(memAcess, val)
-                #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
-                self.ctx.symbolizeMemory(memAcess)
-            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
-            #     # if not self.ctx.isMemorySymbolized(memAcess):
-            #         # self.ctx.symbolizeMemory(memAcess)
+                memAccess = MemoryAccess(addr, size)
+                # self.ctx.concretizeMemory(memAccess)
+                self.ctx.setConcreteMemoryValue(memAccess, val)
+                # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAccess)}")
+                self.ctx.symbolizeMemory(memAccess)
+            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAccess)}")
+            #     # if not self.ctx.isMemorySymbolized(memAccess):
+            #         # self.ctx.symbolizeMemory(memAccess)
             #         # symbolize_all_regs()               
             # if isinstance(k, str) and k.startswith("mem"):
             #     memAccess = self.read_mem[k]
@@ -232,7 +233,7 @@ class symbolic_engine:
         while pc:
             bound_record[pc] = bound_record.get(pc, 0) + 1
             if bound_record[pc] > self.bound:
-                self.logger.warning(f"address {pc} reaches bound {self.bound}")
+                self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
                 return None
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4)
@@ -280,6 +281,7 @@ class symbolic_engine:
         for memAccess in self.write_mem:
             mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)))
 
+        debug_print(f"Run finished... pathCondition: {pathCondition}")
         return x0_expr.getAst(), mem4Cmp, pathCondition
 
     def new_inputs(self, visitedBranches: set):
@@ -307,6 +309,11 @@ class symbolic_engine:
 
         # Go through the path constraints
         pathRecord = []
+        # print("pcl:")
+        # for pc in list(pco):
+        #     print(pc.getBranchConstraints())
+        # print("----")
+
         for pc in pco:
             # If there is a condition
             if pc.isMultipleBranches():
@@ -314,7 +321,8 @@ class symbolic_engine:
                 branches = pc.getBranchConstraints()
                 for branch in branches:
                     # Get the constraint of the branch which has been not taken
-                    if branch['isTaken'] == False:
+                    if not branch['isTaken']:
+                        # recall that isTaken <--> last execute took this path(cond)
                         # ==== find if has been visited
                         # TODO: this is 2n * 2n, need to reduce to n * n
                         # thisBranch = extractSinglePath(branch)
@@ -330,6 +338,16 @@ class symbolic_engine:
                         # constraint = astCtxt.land([previousConstraints, branch['constraint']])
                         constraint = astCtxt.land(
                             [previousConstraints, branch['constraint']] + self.memConstraint + self.preCond)
+                        # TODO: memConstraint have never been assigned?
+                        # TODO: if assigned, it should be updated in for-loop, rather than invariant
+
+                        # seed2branch begins
+                        constraint_hash = constraint.getHash()
+                        if constraint_hash in visitedBranches:  # if we have visited this cond
+                            continue
+                        else:
+                            visitedBranches.add(constraint_hash)
+                        # seed2branch ends
                         debug_print(f"Asking seed constraint {constraint}...")
                         models = self.ctx.getModel(constraint)
                         debug_print(f"Done seed model solving... Model: {models}")
@@ -407,6 +425,7 @@ class symbolic_engine:
         return inputs
 
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
+        cnt = 0
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
 
@@ -415,6 +434,7 @@ class symbolic_engine:
         worklist = list([{self.ctx.registers.x0: 0x50000}])
 
         # visited branches
+        # up to now, we use hashvalue of path constraint to indicate the branch
         visitedBranches = set()
 
         # result
@@ -441,16 +461,25 @@ class symbolic_engine:
             generatedInput += [dict(seed)]
             del worklist[0]
 
-            newInputs = self.new_inputs(visitedBranches)
+            ### seed2branch delete begins
+            # newInputs = self.new_inputs(visitedBranches)
+            # # for inputs in newInputs:
+            # #     worklist += [dict(inputs)]
             # for inputs in newInputs:
-            #     worklist += [dict(inputs)]
+            #     if inputs not in generatedInput and inputs not in worklist:
+            #         # note: not working for mem symbol
+            #         worklist += [dict(inputs)]
+
+            # so now we use constraints to indicate visited (instead of inputs)
+            newInputs = self.new_inputs(visitedBranches)
             for inputs in newInputs:
-                if inputs not in generatedInput and inputs not in worklist:
-                    # note: not working for mem symbol
-                    worklist += [dict(inputs)]
+                worklist += [dict(inputs)]
+            print("")
+            ### seed2branch delete ends
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
-
+        print("generatedInput:", generatedInput)
+        print("visited cond cnt:", len(visitedBranches))
         return result
 
     def checkResultEquivalence(self, result1, result2):
@@ -486,6 +515,7 @@ class symbolic_engine:
         # self.addPreCond(x0 >= DEF_START_ADDRESS + 0x10000)
         self.logger.info(f"Path count of the first program: {len(register1)}")
         self.logger.info(f"Path count of the second program: {len(register2)}")
+
         timeoutCnt = 0
 
         def solve(constraint):
@@ -502,6 +532,7 @@ class symbolic_engine:
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. Equivalence is therefore unsound.")
+                global timeoutCnt
                 timeoutCnt += 1
             return False, None
 
