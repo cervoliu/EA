@@ -29,7 +29,7 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
         # add ret
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
-        ctx.setConcreteMemoryAreaValue(start, rawBytes)
+        ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes)
         return
     else:
         print(f"ERROR: `{path}` can not be coverted.")
@@ -151,11 +151,11 @@ class symbolic_engine:
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
-        self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
-        self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
-        # self.ctx.setMode(MODE.MEMORY_ARRAY, True)
-        # self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
-        # self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+        # self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+        # self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+        self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
         # self.ctx.concretizeAllMemory()
         # self.ctx.concretizeAllRegister()
         # self.ctx.concretizeAllMemory()
@@ -183,9 +183,10 @@ class symbolic_engine:
                 debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
                 memAcess = MemoryAccess(addr, size)
                 # self.ctx.concretizeMemory(memAcess)
-                self.ctx.setConcreteMemoryValue(memAcess, val) 
+                # self.ctx.setConcreteMemoryValue(memAcess, val) 
+                self.ctx.EA_setOnlyConcreteMemoryValue(memAcess, val)
             #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
-                self.ctx.symbolizeMemory(memAcess)
+                # self.ctx.symbolizeMemory(memAcess)
             #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
             #     # if not self.ctx.isMemorySymbolized(memAcess):
             #         # self.ctx.symbolizeMemory(memAcess)
@@ -277,11 +278,13 @@ class symbolic_engine:
         x0_expr = self.ctx.getSymbolicRegister(self.ctx.registers.x0)
         pathCondition = self.ctx.getPathPredicate()
         # process written mem, (addrAst, valueAst)
-        mem4Cmp = []
-        for memAccess in self.write_mem:
-            mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
+        # mem4Cmp = []
+        # for memAccess in self.write_mem:
+        #     mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
+        mem_expr = self.ctx.EA_getMemoryArrayAst()
+        # mem_expr = x0_expr.getAst()
         
-        return x0_expr.getAst(), mem4Cmp, pathCondition
+        return x0_expr.getAst(), mem_expr, pathCondition
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -475,7 +478,7 @@ class symbolic_engine:
             register2 = result2
         # endif
 
-        self.logger.info("Cheking register equivalence.")
+        self.logger.info("Checking register equivalence.")
         # # res: register value, path constriant
         # x0_originVar = self.ctx.getSymbolicVariable(self.ctx.registers.x0.getName())
         # x0 = self.ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
@@ -501,32 +504,38 @@ class symbolic_engine:
                 timeoutCnt += 1
             return False, None
 
-        for res1 in register1:
-            for res2 in register2:
-                res1Value, mem4Cmp1, pathCond1 = res1
-                res2Value, mem4Cmp2, pathCond2 = res2
-                # (preCond && path1 && path2) && (resV1 != resV2)
-                # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-                constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-                # constraint = (not (pathCond1 and pathCond2)) or ()
-                res, model = solve(constraint)
-                if res:
-                    return False, model
-            # endfor
+        # for res1 in register1:
+        #     for res2 in register2:
+        #         res1Value, mem4Cmp1, pathCond1 = res1
+        #         res2Value, mem4Cmp2, pathCond2 = res2
+        #         # (preCond && path1 && path2) && (resV1 != resV2)
+        #         # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
+        #         constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
+        #         # constraint = (not (pathCond1 and pathCond2)) or ()
+        #         res, model = solve(constraint)
+        #         if res:
+        #             self.logger.info("Register Inequivalence.")
+        #             return False, model
+        #     # endfor
         # endfor
-        self.logger.info("Cheking memory equivalence.")
+        self.logger.info("Checking memory equivalence.")
         for res1 in result1:
             for res2 in result2:
                 res1Value, mem4Cmp1, pathCond1 = res1
                 res2Value, mem4Cmp2, pathCond2 = res2
                 # (preCond + addr1 == addr2 && path1 && path2) && (resV1 != resV2)
-                for addr1, val1 in mem4Cmp1:
-                    for addr2, val2 in mem4Cmp2:
-                        constraint = ast.land([val1 != val2, pathCond1, pathCond2, addr1 == addr2] + self.preCond)
-                        res, model = solve(constraint)
-                        if res:
-                            return False, model
+                # for addr1, val1 in mem4Cmp1:
+                #     for addr2, val2 in mem4Cmp2:
+                #         constraint = ast.land([val1 != val2, pathCond1, pathCond2, addr1 == addr2] + self.preCond)
+                #         res, model = solve(constraint)
+                #         if res:
+                #             return False, model
                 # endfor
+                constraint = ast.land([pathCond1, pathCond2, mem4Cmp1 != mem4Cmp2] + self.preCond)
+                res, model = solve(constraint)
+                if res:
+                    self.logger.info("Memory Inequivalence.")
+                    return False, model
             # endfor
         # endfor
         if timeoutCnt > 0:
