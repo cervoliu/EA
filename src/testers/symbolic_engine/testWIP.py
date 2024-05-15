@@ -2,10 +2,10 @@
 # coding: utf-8
 """Test Symbolic Array."""
 
-from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 import unittest
-from triton import *
+
 from src.config import config
+from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 
 
 class TestSymbolicEngine(unittest.TestCase):
@@ -115,7 +115,7 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
-    def test_memEq2(self):
+    def test_memInEq2(self):
         # 数组长度小了1
         asmFile1 = f"{self.memDir}/sumArray_fixlen_original.s"
         asmFile2 = f"{self.memDir}/sumArray_fixlen_2.s"
