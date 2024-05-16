@@ -176,15 +176,15 @@ class symbolic_engine:
         """Seed registers and mems for taken branches."""
         debug_print(f"init seed... Seed: {seed}")
         for k, v in list(seed.items()):
-            if isinstance(k, tuple):
-                addrStr, size = k
-                addr = int(addrStr)
-                val = v
-                debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
-                memAcess = MemoryAccess(addr, size)
-                # self.ctx.concretizeMemory(memAcess)
-                # self.ctx.setConcreteMemoryValue(memAcess, val) 
-                self.ctx.EA_setOnlyConcreteMemoryValue(memAcess, val)
+            # if isinstance(k, tuple):
+            #     addrStr, size = k
+            #     addr = int(addrStr)
+            #     val = v
+            #     debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
+            #     memAcess = MemoryAccess(addr, size)
+            #     # self.ctx.concretizeMemory(memAcess)
+            #     # self.ctx.setConcreteMemoryValue(memAcess, val) 
+            #     self.ctx.EA_setOnlyConcreteMemoryValue(memAcess, val)
             #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
                 # self.ctx.symbolizeMemory(memAcess)
             #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
@@ -195,7 +195,12 @@ class symbolic_engine:
             #     memAccess = self.read_mem[k]
             #     # self.ctx.symbolizeMemory(memAccess, k)
             #     self.ctx.setConcreteMemoryValue(memAccess, v, False) 
-                
+            if isinstance(k, str):
+                prefix = "memory#x"
+                k = k.replace(prefix, "0x")
+                address = int(k, 16)
+                value = v
+                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
             else:   # register, note: isInstance(k, Register) is an error due to wrong api
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
@@ -366,24 +371,25 @@ class symbolic_engine:
                                     pass
                                     # seed.update({symVar.getOrigin(): v.getValue()})
                             except TypeError as e:
-                                self.logger.warning(f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
+                                seed.update({v.getVariable().getAlias(): v.getValue()})
+                                # self.logger.warning(f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
                         # endfor
                         # regular seed
-                        regularSeed = dict()
-                        for k, v in list(seed.items()):
-                            if isinstance(k, str) and k.startswith("mem"):
-                                # index = self.extractMemIndex(k)
-                                # addr = f"{self.addrPrefix}_{index}"
-                                # if addr in seed:
-                                #     addr_val = seed[addr]
-                                memAccess = self.read_mem[k]
-                                addr_val = memAccess.getAddress()
-                                regularSeed[(str(addr_val), memAccess.getSize())] = v
-                                # endif
-                            elif not isinstance(k, str):    
-                                regularSeed[k] = v
-                        # endfor
-                        seed = regularSeed
+                        # regularSeed = dict()
+                        # for k, v in list(seed.items()):
+                        #     if isinstance(k, str) and k.startswith("mem"):
+                        #         # index = self.extractMemIndex(k)
+                        #         # addr = f"{self.addrPrefix}_{index}"
+                        #         # if addr in seed:
+                        #         #     addr_val = seed[addr]
+                        #         memAccess = self.read_mem[k]
+                        #         addr_val = memAccess.getAddress()
+                        #         regularSeed[(str(addr_val), memAccess.getSize())] = v
+                        #         # endif
+                        #     elif not isinstance(k, str):    
+                        #         regularSeed[k] = v
+                        # # endfor
+                        # seed = regularSeed
                         if seed:
                             inputs.append(seed)
                     # =====
@@ -666,23 +672,23 @@ if __name__ == "__main__":
     engine.addPreCondCallback(cb)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     # arraySum
-    # asmFile1 = f"{prefix}/sumArray.s"
-    # asmFile2 = f"{prefix}/sumArray_inEq.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    engine.setBound(6400)
+    asmFile1 = f"{prefix}/sumArray.s"
+    asmFile2 = f"{prefix}/sumArray_inEq.s"
+    engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # engine.setBound(6400)
     # strlen
     # asmFile1 = f"{prefix}/strlen.s"
     # asmFile2 = f"{prefix}/strlen_ident.s"
     # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # # engine.removePreCondCallback()
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
     # engine.removePreCondCallback()
-    asmFile1 = f"{prefix}/strlen.s"
-    asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    engine.removePreCondCallback()
-    asmFile1 = f"{prefix}/strlen.s"
-    asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    engine.removePreCondCallback()
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # engine.removePreCondCallback()
 
     # print("---- Tmp Test. ----")
     # """tmp Test"""
