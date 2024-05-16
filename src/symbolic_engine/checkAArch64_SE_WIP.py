@@ -504,19 +504,19 @@ class symbolic_engine:
                 timeoutCnt += 1
             return False, None
 
-        # for res1 in register1:
-        #     for res2 in register2:
-        #         res1Value, mem4Cmp1, pathCond1 = res1
-        #         res2Value, mem4Cmp2, pathCond2 = res2
-        #         # (preCond && path1 && path2) && (resV1 != resV2)
-        #         # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-        #         constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-        #         # constraint = (not (pathCond1 and pathCond2)) or ()
-        #         res, model = solve(constraint)
-        #         if res:
-        #             self.logger.info("Register Inequivalence.")
-        #             return False, model
-        #     # endfor
+        for res1 in register1:
+            for res2 in register2:
+                res1Value, mem4Cmp1, pathCond1 = res1
+                res2Value, mem4Cmp2, pathCond2 = res2
+                # (preCond && path1 && path2) && (resV1 != resV2)
+                # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
+                constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
+                # constraint = (not (pathCond1 and pathCond2)) or ()
+                res, model = solve(constraint)
+                if res:
+                    self.logger.info("Register Inequivalence.")
+                    return False, model
+            # endfor
         # endfor
         self.logger.info("Checking memory equivalence.")
         for res1 in result1:
@@ -671,8 +671,16 @@ if __name__ == "__main__":
     # engine.check2AsmEquivalence(asmFile1, asmFile2)
     engine.setBound(6400)
     # strlen
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # engine.removePreCondCallback()
     asmFile1 = f"{prefix}/strlen.s"
-    asmFile2 = f"{prefix}/strlen_ident.s"
+    asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
+    engine.check2AsmEquivalence(asmFile1, asmFile2)
+    engine.removePreCondCallback()
+    asmFile1 = f"{prefix}/strlen.s"
+    asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
     engine.check2AsmEquivalence(asmFile1, asmFile2)
     engine.removePreCondCallback()
 

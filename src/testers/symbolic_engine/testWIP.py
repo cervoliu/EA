@@ -105,9 +105,27 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
 
+    def test_memEq2(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+    
     def test_memInEq1(self):
         asmFile1 = f"{self.memDir}/sumArray.s"
         asmFile2 = f"{self.memDir}/sumArray_inEq.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_memInEq2(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident_inEq1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+    
+    def test_memInEq3(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident_inEq2.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
