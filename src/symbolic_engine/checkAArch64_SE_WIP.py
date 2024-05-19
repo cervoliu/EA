@@ -202,6 +202,7 @@ class symbolic_engine:
                 k = k.replace(prefix, "0x")
                 address = int(k, 16)
                 value = v
+                debug_print(f"set mem {k} to {hex(v)}")
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
             else:   # register, note: isInstance(k, Register) is an error due to wrong api
                 self.ctx.setConcreteRegisterValue(k, v)
@@ -433,7 +434,7 @@ class symbolic_engine:
         return inputs
 
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
-        cnt = 0
+        execution_cnt = 0
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
 
@@ -451,6 +452,10 @@ class symbolic_engine:
         while worklist:
             # Take the first seed
             seed = worklist[0]
+            del worklist[0]
+
+            execution_cnt += 1
+            print(f"---------- Execution {execution_cnt} starts, seed = {seed} ----------")
 
             # Symbolize inputs
             self.symbolize_inputs(seed)
@@ -467,7 +472,7 @@ class symbolic_engine:
                 # return result
 
             generatedInput += [dict(seed)]
-            del worklist[0]
+            print(f"---------- Execution {execution_cnt} ends ----------")
 
             ### seed2branch delete begins
             # newInputs = self.new_inputs(visitedBranches)
