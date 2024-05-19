@@ -6,7 +6,7 @@ import sys
 
 from keystone import *
 
-from .processUtils import strip_labels_and_comments, parseObjDump2AsmByte
+from processUtils import strip_labels_and_comments, parseObjDump2AsmByte
 
 # ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 # ks = Ks(KS_ARCH_ARM, KS_MODE_ARM)

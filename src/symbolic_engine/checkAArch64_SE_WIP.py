@@ -3,8 +3,11 @@ from functools import reduce
 import logging
 import time
 import re
+
 import sys
-from src.preProcess.asm2byte import asmFile2Byte, asmStr2Byte
+# sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
+sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
+from asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)
 
@@ -30,7 +33,6 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
         ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes)
-        pass
         return
     else:
         print(f"ERROR: `{path}` can not be coverted.")
@@ -176,27 +178,32 @@ class symbolic_engine:
         """Seed registers and mems for taken branches."""
         debug_print(f"init seed... Seed: {seed}")
         for k, v in list(seed.items()):
-            if isinstance(k, tuple):
-                addrStr, size = k
-                addr = int(addrStr)
-                val = v
-                debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
-                memAccess = MemoryAccess(addr, size)
-                # self.ctx.concretizeMemory(memAccess)
-                # self.ctx.setConcreteMemoryValue(memAccess, val)
-                self.ctx.EA_setOnlyConcreteMemoryValue(memAccess, val)
-                # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAccess)}")
-                # self.ctx.symbolizeMemory(memAccess)
-            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAccess)}")
-            #     # if not self.ctx.isMemorySymbolized(memAccess):
-            #         # self.ctx.symbolizeMemory(memAccess)
+            # if isinstance(k, tuple):
+            #     addrStr, size = k
+            #     addr = int(addrStr)
+            #     val = v
+            #     debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
+            #     memAcess = MemoryAccess(addr, size)
+            #     # self.ctx.concretizeMemory(memAcess)
+            #     # self.ctx.setConcreteMemoryValue(memAcess, val) 
+            #     self.ctx.EA_setOnlyConcreteMemoryValue(memAcess, val)
+            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
+                # self.ctx.symbolizeMemory(memAcess)
+            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
+            #     # if not self.ctx.isMemorySymbolized(memAcess):
+            #         # self.ctx.symbolizeMemory(memAcess)
             #         # symbolize_all_regs()               
             # if isinstance(k, str) and k.startswith("mem"):
             #     memAccess = self.read_mem[k]
             #     # self.ctx.symbolizeMemory(memAccess, k)
             #     self.ctx.setConcreteMemoryValue(memAccess, v, False) 
-
-            else:  # register, note: isInstance(k, Register) is an error due to wrong api
+            if isinstance(k, str):
+                prefix = "memory#x"
+                k = k.replace(prefix, "0x")
+                address = int(k, 16)
+                value = v
+                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
+            else:   # register, note: isInstance(k, Register) is an error due to wrong api
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
                 # self.ctx.symbolizeRegister(k, k.getName())
@@ -279,11 +286,10 @@ class symbolic_engine:
         # process written mem, (addrAst, valueAst)
         # mem4Cmp = []
         # for memAccess in self.write_mem:
-        #     mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)))
+        #     mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
         mem_expr = self.ctx.EA_getMemoryArrayAst()
         # mem_expr = x0_expr.getAst()
-
-        debug_print(f"Run finished... pathCondition: {pathCondition}")
+        
         return x0_expr.getAst(), mem_expr, pathCondition
 
     def new_inputs(self, visitedBranches: set):
@@ -385,25 +391,25 @@ class symbolic_engine:
                                     pass
                                     # seed.update({symVar.getOrigin(): v.getValue()})
                             except TypeError as e:
-                                self.logger.warning(
-                                    f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
+                                seed.update({v.getVariable().getAlias(): v.getValue()})
+                                # self.logger.warning(f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
                         # endfor
                         # regular seed
-                        regularSeed = dict()
-                        for k, v in list(seed.items()):
-                            if isinstance(k, str) and k.startswith("mem"):
-                                # index = self.extractMemIndex(k)
-                                # addr = f"{self.addrPrefix}_{index}"
-                                # if addr in seed:
-                                #     addr_val = seed[addr]
-                                memAccess = self.read_mem[k]
-                                addr_val = memAccess.getAddress()
-                                regularSeed[(str(addr_val), memAccess.getSize())] = v
-                                # endif
-                            elif not isinstance(k, str):
-                                regularSeed[k] = v
-                        # endfor
-                        seed = regularSeed
+                        # regularSeed = dict()
+                        # for k, v in list(seed.items()):
+                        #     if isinstance(k, str) and k.startswith("mem"):
+                        #         # index = self.extractMemIndex(k)
+                        #         # addr = f"{self.addrPrefix}_{index}"
+                        #         # if addr in seed:
+                        #         #     addr_val = seed[addr]
+                        #         memAccess = self.read_mem[k]
+                        #         addr_val = memAccess.getAddress()
+                        #         regularSeed[(str(addr_val), memAccess.getSize())] = v
+                        #         # endif
+                        #     elif not isinstance(k, str):    
+                        #         regularSeed[k] = v
+                        # # endfor
+                        # seed = regularSeed
                         if seed:
                             inputs.append(seed)
                     # =====
@@ -538,19 +544,20 @@ class symbolic_engine:
                 timeoutCnt += 1
             return False, None
 
-        # for res1 in register1:
-        #     for res2 in register2:
-        #         res1Value, mem4Cmp1, pathCond1 = res1
-        #         res2Value, mem4Cmp2, pathCond2 = res2
-        #         # (preCond && path1 && path2) && (resV1 != resV2)
-        #         # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-        #         constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-        #         # constraint = (not (pathCond1 and pathCond2)) or ()
-        #         res, model = solve(constraint)
-        #         if res:
-        #             return False, model
-        #     # endfor
-        # # endfor
+        for res1 in register1:
+            for res2 in register2:
+                res1Value, mem4Cmp1, pathCond1 = res1
+                res2Value, mem4Cmp2, pathCond2 = res2
+                # (preCond && path1 && path2) && (resV1 != resV2)
+                # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
+                constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
+                # constraint = (not (pathCond1 and pathCond2)) or ()
+                res, model = solve(constraint)
+                if res:
+                    self.logger.info("Register Inequivalence.")
+                    return False, model
+            # endfor
+        # endfor
         self.logger.info("Checking memory equivalence.")
         for res1 in result1:
             for res2 in result2:
@@ -702,15 +709,23 @@ if __name__ == "__main__":
     engine.addPreCondCallback(cb)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     # arraySum
-    # asmFile1 = f"{prefix}/sumArray.s"
-    # asmFile2 = f"{prefix}/sumArray_inEq.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    engine.setBound(6400)
-    # strlen
-    asmFile1 = f"{prefix}/strlen.s"
-    asmFile2 = f"{prefix}/strlen_ident.s"
+    asmFile1 = f"{prefix}/sumArray.s"
+    asmFile2 = f"{prefix}/sumArray_inEq.s"
     engine.check2AsmEquivalence(asmFile1, asmFile2)
-    engine.removePreCondCallback()
+    # engine.setBound(6400)
+    # strlen
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # # engine.removePreCondCallback()
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # engine.removePreCondCallback()
+    # asmFile1 = f"{prefix}/strlen.s"
+    # asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
+    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    # engine.removePreCondCallback()
 
     # print("---- Tmp Test. ----")
     # """tmp Test"""

@@ -4,8 +4,11 @@
 
 import unittest
 
-from src.config import config
-from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
+import sys
+sys.path.append('/home/q1w2e3r4/EA/EA/src/symbolic_engine')
+from checkAArch64_SE_WIP import symbolic_engine
+# from src.config import config
+# from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 
 
 class TestSymbolicEngine(unittest.TestCase):
@@ -14,10 +17,10 @@ class TestSymbolicEngine(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod='merge')
-        self.eqDir = f"{config.TEST_CASES}/eqTests"
-        self.inEqDir = f"{config.TEST_CASES}/inEqTests"
-        self.memDir = f"{config.TEST_CASES}/memoryTests"
-        self.tmpDir = f"{config.TEST_CASES}/tmpTests"
+        self.eqDir = f"/home/q1w2e3r4/EA/EA/data/eqTests"
+        self.inEqDir = f"/home/q1w2e3r4/EA/EA/data/inEqTests"
+        self.memDir = f"/home/q1w2e3r4/EA/EA/data/memoryTests"
+        self.tmpDir = f"/home/q1w2e3r4/EA/EA/data/tmpTests"
 
     """InEq Tests"""
 
@@ -103,12 +106,18 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, True)
 
     def test_memEq2(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_memEq3(self):
         # 数组正着算sum vs 倒着算
         asmFile1 = f"{self.memDir}/sumArray_fixlen_original.s"
         asmFile2 = f"{self.memDir}/sumArray_fixlen_1.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
-
+    
     def test_memInEq1(self):
         asmFile1 = f"{self.memDir}/sumArray.s"
         asmFile2 = f"{self.memDir}/sumArray_inEq.s"
@@ -116,12 +125,23 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, False)
 
     def test_memInEq2(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident_inEq1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+    
+    def test_memInEq3(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        asmFile2 = f"{self.memDir}/strlen_ident_inEq2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_memInEq4(self):
         # 数组长度小了1
         asmFile1 = f"{self.memDir}/sumArray_fixlen_original.s"
         asmFile2 = f"{self.memDir}/sumArray_fixlen_2.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
-
 
 if __name__ == "__main__":
     unittest.main()
