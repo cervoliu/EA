@@ -13,9 +13,12 @@ _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
+
 DEF_START_ADDRESS = 0x40000
 DEBUG = True
 
+MEM_MODEL_PREFIX = "memory#x"
+DEF_MEM_MODEL_PREFIX = "defMem"
 
 def debug_print(mes: str, logger=None):
     if DEBUG:
@@ -197,13 +200,16 @@ class symbolic_engine:
             #     memAccess = self.read_mem[k]
             #     # self.ctx.symbolizeMemory(memAccess, k)
             #     self.ctx.setConcreteMemoryValue(memAccess, v, False) 
-            if isinstance(k, str):
-                prefix = "memory#x"
-                k = k.replace(prefix, "0x")
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+                k = k.replace(MEM_MODEL_PREFIX, "0x")
                 address = int(k, 16)
                 value = v
                 debug_print(f"set mem {k} to {hex(v)}")
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
+                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                self.ctx.EA_setDefaultMemoryValue(v)
+                debug_print(f"setting the default memvalue to {hex(v)}")
             else:   # register, note: isInstance(k, Register) is an error due to wrong api
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
