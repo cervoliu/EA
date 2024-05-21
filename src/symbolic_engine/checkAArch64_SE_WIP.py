@@ -180,26 +180,12 @@ class symbolic_engine:
 
         """Seed registers and mems for taken branches."""
         debug_print(f"init seed... Seed: {seed}")
+        # first set default value
+        default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        self.ctx.EA_setDefaultMemoryValue(default_mem_value)
+        debug_print(f"setting the default memvalue to {hex(default_mem_value)}")
+
         for k, v in list(seed.items()):
-            # if isinstance(k, tuple):
-            #     addrStr, size = k
-            #     addr = int(addrStr)
-            #     val = v
-            #     debug_print(f"set memory {hex(addr)} with byte size {size} to {hex(val)}")
-            #     memAcess = MemoryAccess(addr, size)
-            #     # self.ctx.concretizeMemory(memAcess)
-            #     # self.ctx.setConcreteMemoryValue(memAcess, val) 
-            #     self.ctx.EA_setOnlyConcreteMemoryValue(memAcess, val)
-            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
-                # self.ctx.symbolizeMemory(memAcess)
-            #     # debug_print(f"Ismemory {addr} symbolized: {self.ctx.isMemorySymbolized(memAcess)}")
-            #     # if not self.ctx.isMemorySymbolized(memAcess):
-            #         # self.ctx.symbolizeMemory(memAcess)
-            #         # symbolize_all_regs()               
-            # if isinstance(k, str) and k.startswith("mem"):
-            #     memAccess = self.read_mem[k]
-            #     # self.ctx.symbolizeMemory(memAccess, k)
-            #     self.ctx.setConcreteMemoryValue(memAccess, v, False) 
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
                 k = k.replace(MEM_MODEL_PREFIX, "0x")
                 address = int(k, 16)
@@ -208,30 +194,11 @@ class symbolic_engine:
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
                 debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-                self.ctx.EA_setDefaultMemoryValue(v)
-                debug_print(f"setting the default memvalue to {hex(v)}")
-            else:   # register, note: isInstance(k, Register) is an error due to wrong api
+                pass # ignore
+            else:
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
-                # self.ctx.symbolizeRegister(k, k.getName())
         # endfor
-        # for k, v in list(seed.items()):
-        #     if isinstance(k, str):
-        #         if k.startswith("mem"):
-        #             index = self.extractMemIndex(k)
-        #             addr = f"{self.addrPrefix}_{index}"
-        #             if addr in seed:
-        #                 addr_val = seed[addr]
-        #                 memAccess = self.read_mem[k]
-        #                 self.ctx.setConcreteMemoryValue(MemoryAccess(addr_val, memAccess.getSize()), v)
-        #                 debug_print(f"set memory {hex(addr_val)} with byte size {memAccess.getSize()} to {hex(v)}")
-        #         # endif
-        #     else:   # register, note: isInstance(k, Register) is an error due to wrong api
-        #         self.ctx.setConcreteRegisterValue(k, v)
-        #         debug_print(f"set register {k} to {hex(v)}")
-
-        # for reg, value in list(seed.items()):
-        #     self.ctx.setConcreteRegisterValue(reg, value)
 
         """Symbolize all registers."""
         symbolize_all_regs()
@@ -241,51 +208,37 @@ class symbolic_engine:
             self.addPreCond(self.preCondCallBack(self.ctx))
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
-        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""
+        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""\
+        
+        def show_path(execute_path):
+            debug_print("detailed paths:")
+            for instruction in execute_path:
+                pc = hex(instruction[0])
+                instr = instruction[1]
+                debug_print(f"{pc}\t\t\t{instr}")
+            debug_print("")
+
         bound_record = dict()
+        execute_path = []
 
         while pc:
             bound_record[pc] = bound_record.get(pc, 0) + 1
             if bound_record[pc] > self.bound:
                 self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
+                show_path(execute_path)
                 return None
+
+            # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4)
             instruction = Instruction(pc, opcode)
-            # ---- symbolize and record memory cells for initial access 
-            # self.ctx.disassembly(instruction)
-            # # # print(instruction)
-            # self.ctx.buildSemantics(instruction)
-            # if instruction.isMemoryRead():
-            #     loadAccesses = instruction.getLoadAccess()
-            #     for memAccess, valueAst in loadAccesses:
-            #         if not self.ctx.isMemorySymbolized(memAccess):
-            #             count = self.getAndIncMemCounter()
-            #             memAlias = f'mem_{count}'
-            #             addrAlias = f'addr_{count}'
-            #             self.ctx.symbolizeMemory(memAccess, memAlias)
-            #             if DEBUG:
-            #                 print(f"symbolize first read memory {memAccess} with {memAlias}")
-            #             read_mem.append((memAlias, memAccess))
-            #     pass
-            # if instruction.isMemoryWrite():
-            #     # no need to symbolize, since the value is fixed
-            #     # yet need to record the access
-            #     storeAccesses = instruction.getStoreAccess()
-            #     for memAccess, valueAst in storeAccesses:
-            #         if not self.ctx.isMemorySymbolized(memAccess):
-            #             if DEBUG:
-            #                 print(f"collect written memory {memAccess}")
-            #             write_mem.append(memAccess)
-            #             # count = len(mem_record)
-            #             # memAlias = f'mem_{count}'
-            #             # self.ctx.symbolizeMemory(memAccess, memAlias)
-            #             # print(f"symbolize memory {memAccess} with {memAlias}")
-            #             # write_mem.append((memAlias, memAccess))
-            #     pass
-            # ----
             self.ctx.processing(instruction)
+
+            inst_str = instruction.getDisassembly()
+            execute_path.append((pc, inst_str))
+
             pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
+
         # endwhile
         # register x0
         x0_expr = self.ctx.getSymbolicRegister(self.ctx.registers.x0)
@@ -295,6 +248,7 @@ class symbolic_engine:
         # for memAccess in self.write_mem:
         #     mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
         mem_expr = self.ctx.EA_getMemoryArrayAst()
+        show_path(execute_path)
         # mem_expr = x0_expr.getAst()
         
         return x0_expr.getAst(), mem_expr, pathCondition
@@ -498,7 +452,7 @@ class symbolic_engine:
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
         print("generatedInput:", generatedInput)
-        print("visited cond cnt:", len(visitedBranches))
+        print("visited cond cnt:", execution_cnt)
         return result
 
     def checkResultEquivalence(self, result1, result2):
@@ -532,9 +486,8 @@ class symbolic_engine:
         # x0_originVar = self.ctx.getSymbolicVariable(self.ctx.registers.x0.getName())
         # x0 = self.ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
         # self.addPreCond(x0 >= DEF_START_ADDRESS + 0x10000)
-        self.logger.info(f"Path count of the first program: {len(register1)}")
-        self.logger.info(f"Path count of the second program: {len(register2)}")
-
+        self.logger.info(f"Path count of the first program: {len(result1)}")
+        self.logger.info(f"Path count of the second program: {len(result2)}")
         timeoutCnt = 0
 
         def solve(constraint):
