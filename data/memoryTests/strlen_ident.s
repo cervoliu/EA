@@ -87,13 +87,13 @@ l:
  mov w2, 0x0c03
  movk w2, 0xc030, lsl 16
  ; ld1 {v1.16b, v2.16b}, [x1]
- dup v0.4s, w2
+ ; dup v0.4s, w2
  ; cmeq v1.16b, v1.16b, 0
  ; cmeq v2.16b, v2.16b, 0
  and v1.16b, v1.16b, v0.16b
  and v2.16b, v2.16b, v0.16b
- addp v0.16b, v1.16b, v2.16b
- addp v0.16b, v0.16b, v0.16b
+ ; addp v0.16b, v1.16b, v2.16b
+ ; addp v0.16b, v0.16b, v0.16b
  ; fmov x3, d0
  lsl x4, x0, 1
  lsr x3, x3, x4
