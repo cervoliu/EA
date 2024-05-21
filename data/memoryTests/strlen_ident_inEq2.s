@@ -59,22 +59,22 @@
  .p2align 5
 .Lloop:
  ldp q1, q2, [x1, 32]!
- uminp v0.16b, v1.16b, v2.16b
- uminp v0.16b, v0.16b, v0.16b
- cmeq v0.8b, v0.8b, 0
- fmov x3, d0
+ ; uminp v0.16b, v1.16b, v2.16b
+ ; uminp v0.16b, v0.16b, v0.16b
+ ; cmeq v0.8b, v0.8b, 0
+ ; fmov x3, d0
  cbz x3, .Lloop
 
 
- cmeq v0.16b, v1.16b, 0
+ ; cmeq v0.16b, v1.16b, 0
  sub x0, x1, x0
  cbnz w3, l
- cmeq v0.16b, v2.16b, 0
+ ; cmeq v0.16b, v2.16b, 0
  add x0, x0, 16
 l:
 
- shrn v0.8b, v0.8h, 4
- fmov x3, d0
+ ; shrn v0.8b, v0.8h, 4
+ ; fmov x3, d0
 
  rbit x3, x3
 
@@ -86,15 +86,15 @@ l:
  bic x1, x0, 31
  mov w2, 0x0c03
  movk w2, 0xc030, lsl 16
- ld1 {v1.16b, v2.16b}, [x1]
+ ; ld1 {v1.16b, v2.16b}, [x1]
  dup v0.4s, w2
- cmeq v1.16b, v1.16b, 0
- cmeq v2.16b, v2.16b, 0
+ ; cmeq v1.16b, v1.16b, 0
+ ; cmeq v2.16b, v2.16b, 0
  and v1.16b, v1.16b, v0.16b
  and v2.16b, v2.16b, v0.16b
  addp v0.16b, v1.16b, v2.16b
  addp v0.16b, v0.16b, v0.16b
- fmov x3, d0
+ ; fmov x3, d0
  lsl x4, x0, 1
  lsr x3, x3, x4
  cbz x3, .Lloop
