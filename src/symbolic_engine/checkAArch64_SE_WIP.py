@@ -190,14 +190,12 @@ class symbolic_engine:
                 value = v
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
                 debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
-            # elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-            #     self.ctx.EA_setDefaultMemoryValue(v)
-            #     debug_print(f"setting the default memvalue to {hex(v)}")
-            elif isinstance(k, int):   # register, note: isInstance(k, Register) is an error due to wrong api
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            else:
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
-            else:
-                debug_print(f"Unprocessed element k: {k}\tv: {v}")
+        # endfor
 
         """Symbolize all registers."""
         symbolize_all_regs()
@@ -457,8 +455,8 @@ class symbolic_engine:
         # x0_originVar = self.ctx.getSymbolicVariable(self.ctx.registers.x0.getName())
         # x0 = self.ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
         # self.addPreCond(x0 >= DEF_START_ADDRESS + 0x10000)
-        self.logger.info(f"Path count of the first program: {len(register1)}")
-        self.logger.info(f"Path count of the second program: {len(register2)}")
+        self.logger.info(f"Path count of the first program: {len(result1)}")
+        self.logger.info(f"Path count of the second program: {len(result2)}")
         timeoutCnt = 0
 
         def solve(constraint):
