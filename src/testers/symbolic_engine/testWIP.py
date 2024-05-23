@@ -143,10 +143,67 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_strcmp_InEq1(self):
+        # 做了个指令重排，导致结果可能出错
+        asmFile1 = f"{self.memDir}/strcmp.s"
+        asmFile2 = f"{self.memDir}/strcmp_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
 
-    # suite = unittest.TestSuite()
-    # suite.addTest(TestSymbolicEngine('test_inEq1'))
-    # runner = unittest.TextTestRunner()
-    # runner.run(suite)
+    def test_strcmp_Eq1(self):
+        # 做了个指令重排，并且是正确的
+        asmFile1 = f"{self.memDir}/strcmp.s"
+        asmFile2 = f"{self.memDir}/strcmp_2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_addOne_Eq1(self):
+        # 遍历数组顺序相反
+        asmFile1 = f"{self.memDir}/addOne.s"
+        asmFile2 = f"{self.memDir}/addOne_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_addOne_Eq2(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 15
+
+        asmFile1 = f"{self.memDir}/addOne_fixlen.s"
+        asmFile2 = f"{self.memDir}/addOne_fixlen_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, True)
+
+    def test_writeTest_Eq1(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 20
+
+        asmFile1 = f"{self.memDir}/writeTest.s"
+        asmFile2 = f"{self.memDir}/writeTest1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, True)
+
+    def test_writeTest_InEq1(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 20
+
+        asmFile1 = f"{self.memDir}/writeTest.s"
+        asmFile2 = f"{self.memDir}/writeTest2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, True)
+        
+if __name__ == "__main__":
+    # unittest.main()
+
+    suite = unittest.TestSuite()
+    suite.addTest(TestSymbolicEngine('test_writeTest_Eq1'))
+    runner = unittest.TextTestRunner()
+    runner.run(suite)

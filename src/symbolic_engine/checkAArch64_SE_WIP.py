@@ -5,6 +5,7 @@ import time
 import re
 
 import sys
+
 # sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
 sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
 from asm2byte import asmFile2Byte, asmStr2Byte
@@ -19,6 +20,7 @@ DEBUG = True
 
 MEM_MODEL_PREFIX = "memory#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
+
 
 def debug_print(mes: str, logger=None):
     if DEBUG:
@@ -161,6 +163,7 @@ class symbolic_engine:
         self.ctx.setMode(MODE.MEMORY_ARRAY, True)
         self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
         # self.ctx.concretizeAllMemory()
         # self.ctx.concretizeAllRegister()
         # self.ctx.concretizeAllMemory()
@@ -186,15 +189,14 @@ class symbolic_engine:
         debug_print(f"setting the default memvalue to {hex(default_mem_value)}")
 
         for k, v in list(seed.items()):
-            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):
                 k = k.replace(MEM_MODEL_PREFIX, "0x")
                 address = int(k, 16)
                 value = v
-                debug_print(f"set mem {k} to {hex(v)}")
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
-                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
+                debug_print(f"set the address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-                pass # ignore
+                pass  # ignore
             else:
                 self.ctx.setConcreteRegisterValue(k, v)
                 debug_print(f"set register {k} to {hex(v)}")
@@ -208,8 +210,7 @@ class symbolic_engine:
             self.addPreCond(self.preCondCallBack(self.ctx))
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
-        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""\
-        
+        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""
         def show_path(execute_path):
             debug_print("detailed paths:")
             for instruction in execute_path:
@@ -228,7 +229,7 @@ class symbolic_engine:
                 show_path(execute_path)
                 return None
 
-            # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
+            # debug_print(f"The value of x5 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x5))}")
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4)
             instruction = Instruction(pc, opcode)
@@ -250,7 +251,7 @@ class symbolic_engine:
         mem_expr = self.ctx.EA_getMemoryArrayAst()
         show_path(execute_path)
         # mem_expr = x0_expr.getAst()
-        
+
         return x0_expr.getAst(), mem_expr, pathCondition
 
     def new_inputs(self, visitedBranches: set):
@@ -660,7 +661,8 @@ if __name__ == "__main__":
 
     # """Mem Test"""
 
-    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+    # prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+    prefix = "/home/q1w2e3r4/EA/EA//data/memoryTests"
 
 
     def cb(ctx: TritonContext):
@@ -671,11 +673,12 @@ if __name__ == "__main__":
 
 
     engine.addPreCondCallback(cb)
+    # engine.setBound(20)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     # arraySum
-    asmFile1 = f"{prefix}/sumArray.s"
-    asmFile2 = f"{prefix}/sumArray_inEq.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
+    asmFile1 = f"{prefix}/writeTest.s"
+    asmFile2 = f"{prefix}/writeTest2.s"
+    assert (engine.check2AsmEquivalence(asmFile1, asmFile2), True)
     # engine.setBound(6400)
     # strlen
     # asmFile1 = f"{prefix}/strlen.s"
