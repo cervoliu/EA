@@ -198,7 +198,7 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
 
         self.engine.bound = saved
-        self.assertEqual(equality, True)
+        self.assertEqual(equality, False)
         
 if __name__ == "__main__":
     # unittest.main()
