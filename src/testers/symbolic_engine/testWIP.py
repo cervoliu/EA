@@ -21,6 +21,7 @@ class TestSymbolicEngine(unittest.TestCase):
         self.inEqDir = f"/home/q1w2e3r4/EA/EA/data/inEqTests"
         self.memDir = f"/home/q1w2e3r4/EA/EA/data/memoryTests"
         self.tmpDir = f"/home/q1w2e3r4/EA/EA/data/tmpTests"
+        self.benchmarkDir = f"/home/q1w2e3r4/EA/EA/data/benchmark"
 
     """InEq Tests"""
 
@@ -199,11 +200,41 @@ class TestSymbolicEngine(unittest.TestCase):
 
         self.engine.bound = saved
         self.assertEqual(equality, False)
-        
-if __name__ == "__main__":
-    # unittest.main()
+    
+    def test_atomicAddUint32_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicAddUint32/atomicAddUint32.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicAddUint32/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
 
-    suite = unittest.TestSuite()
-    suite.addTest(TestSymbolicEngine('test_writeTest_Eq1'))
-    runner = unittest.TextTestRunner()
-    runner.run(suite)
+    def test_atomicAddUint64_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicAddUint64/atomicAddUint64.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicAddUint64/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicCAS32_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicCAS32/atomicCAS32.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicCAS32/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicOr_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicOr/atomicOrr.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicOr/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicSwap64_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicSwap64/atomicSwap64.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicSwap64/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+if __name__ == "__main__":
+    unittest.main()
+
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestSymbolicEngine('test_writeTest_Eq1'))
+    # runner = unittest.TextTestRunner()
+    # runner.run(suite)

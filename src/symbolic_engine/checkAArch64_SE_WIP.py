@@ -489,9 +489,9 @@ class symbolic_engine:
         # self.addPreCond(x0 >= DEF_START_ADDRESS + 0x10000)
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
-        timeoutCnt = 0
 
         def solve(constraint):
+            global timeoutCnt
             debug_print(f"Solving: {constraint}", logger=self.logger)
             model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
@@ -505,10 +505,11 @@ class symbolic_engine:
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. Equivalence is therefore unsound.")
-                global timeoutCnt
                 timeoutCnt += 1
             return False, None
 
+        global timeoutCnt
+        timeoutCnt = 0
         for res1 in register1:
             for res2 in register2:
                 res1Value, mem4Cmp1, pathCond1 = res1
@@ -672,12 +673,12 @@ if __name__ == "__main__":
         return x0 == DEF_START_ADDRESS + 0x10000
 
 
-    engine.addPreCondCallback(cb)
+    # engine.addPreCondCallback(cb)
     # engine.setBound(20)
-    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    # engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     # arraySum
-    asmFile1 = f"{prefix}/writeTest.s"
-    asmFile2 = f"{prefix}/writeTest2.s"
+    asmFile1 = f"{prefix}/addOne.s"
+    asmFile2 = f"{prefix}/addOne_1.s"
     assert (engine.check2AsmEquivalence(asmFile1, asmFile2), True)
     # engine.setBound(6400)
     # strlen

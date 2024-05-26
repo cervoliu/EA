@@ -1,0 +1,42 @@
+# 标记此配置文件是给哪个子工具用的
+tool = "optimizer" # 或者 "validator"
+optimizer = "stoke"
+
+# 程序路径配置（相对路径）
+[paths]
+target_program = "atomicSwap64.s"
+#target_c_program = "p1_turnoff.c"
+#start_program = "tmp.txt"
+result_program = "result.s"
+
+# 寄存器配置
+[registers]
+def_in = ["x0","x2"] # 初始定义在寄存器中的值
+live_out = [] # 结束时需要保留的寄存器值
+available = ["x0", "x1", "x2", "x3"]# 中间可使用的寄存器：默认为 def_in 和 live_out 的并集
+base_address = ["x0"]
+
+# 变异配置
+[mutator]
+instruction_pool = ["swp","nop","ldr","str"] # 指令池
+register_pool = ["x1", "x2", "x3"] # 寄存器池
+
+# 测试配置
+[testcase]
+initial_size = 32 # 初始testcase的大小：默认为 32
+generator = "rand_ptr" # testcase生成器：默认为 rand7（在 0-127 的范围里随机生成）
+
+# 运行配置
+[runner]
+loop_bound = 100000 # 运行时允许执行的指令数量的bound：默认为 100000
+
+# 验证配置
+[verifier]
+loop_bound = 10 # 验证时循环的bound：默认为 10
+
+# Z3求解器配置
+# [z3]
+# time_limit = 120000 # 给Z3求解器的时间限制，单位为毫秒：默认为没有时间限制
+
+[funsearch]
+reset_period = 300
