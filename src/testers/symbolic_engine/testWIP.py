@@ -16,7 +16,7 @@ class TestSymbolicEngine(unittest.TestCase):
     """Testing Symbolic Engine."""
 
     def setUp(self):
-        self.engine = symbolic_engine(bound=4, solveMethod='merge')
+        self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
         self.eqDir = "/home/arm64/Desktop/EA/data/eqTests"
         self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
         self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
