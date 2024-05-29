@@ -5,7 +5,9 @@
 import unittest
 
 import sys
-sys.path.append('/home/q1w2e3r4/EA/EA/src/symbolic_engine')
+
+PROJECT_DIR = '/home/q1w2e3r4/EA/EA'
+sys.path.append(f'{PROJECT_DIR}/src/symbolic_engine')
 from checkAArch64_SE_WIP import symbolic_engine
 # from src.config import config
 # from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
@@ -17,11 +19,11 @@ class TestSymbolicEngine(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod='merge')
-        self.eqDir = f"/home/q1w2e3r4/EA/EA/data/eqTests"
-        self.inEqDir = f"/home/q1w2e3r4/EA/EA/data/inEqTests"
-        self.memDir = f"/home/q1w2e3r4/EA/EA/data/memoryTests"
-        self.tmpDir = f"/home/q1w2e3r4/EA/EA/data/tmpTests"
-        self.benchmarkDir = f"/home/q1w2e3r4/EA/EA/data/benchmark"
+        self.eqDir = f"{PROJECT_DIR}/data/eqTests"
+        self.inEqDir = f"{PROJECT_DIR}/data/inEqTests"
+        self.memDir = f"{PROJECT_DIR}/data/memoryTests"
+        self.tmpDir = f"{PROJECT_DIR}/data/tmpTests"
+        self.benchmarkDir = f"{PROJECT_DIR}/data/benchmark"
 
     """InEq Tests"""
 
@@ -159,7 +161,6 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, True)
 
     def test_addOne_Eq1(self):
-        return
         # 遍历数组顺序相反
         asmFile1 = f"{self.memDir}/addOne.s"
         asmFile2 = f"{self.memDir}/addOne_1.s"
@@ -233,9 +234,9 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, True)
 
 if __name__ == "__main__":
-    unittest.main()
+    # unittest.main()
 
-    # suite = unittest.TestSuite()
-    # suite.addTest(TestSymbolicEngine('test_writeTest_Eq1'))
-    # runner = unittest.TextTestRunner()
-    # runner.run(suite)
+    suite = unittest.TestSuite()
+    suite.addTest(TestSymbolicEngine('test_addOne_Eq1'))
+    runner = unittest.TextTestRunner()
+    runner.run(suite)
