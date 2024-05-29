@@ -31,6 +31,12 @@ def debug_print(mes: str, logger=None):
 
 
 def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
+    # str1 = asmFile2Byte(path=path, method="clang")
+    # str2 = asmFile2Byte(path=path, method="keystone")
+    # print(str1)
+    # print(str2)
+    # assert(str1 == str2)
+
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)

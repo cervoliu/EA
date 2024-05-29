@@ -19,9 +19,10 @@ def strip_labels_and_comments(assembly_code, labels=False, comments=True):
 def parseObjDump2AsmByte(objDumpStr: str):
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]+)\s+\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+((?:[0-9a-f]{2}\s+)+)\w+.*$')
-    instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]{2}(?: [0-9a-f]{2})*)\s+\w+.*$')
+    instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+\w+.*$')
     # 提取指令字节码
     instructions = []
+    print(objDumpStr)
     for line in objDumpStr.split('\n'):
         match = instruction_pattern.match(line)
         if match:
