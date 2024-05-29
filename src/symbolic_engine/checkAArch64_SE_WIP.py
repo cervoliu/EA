@@ -25,7 +25,7 @@ def debug_print(mes: str, logger=None):
         else:
             print(mes)
 
-def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
+def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="clang"):
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)

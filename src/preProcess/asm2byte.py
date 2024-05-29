@@ -1,13 +1,25 @@
 from __future__ import print_function
-from keystone import *
-from processUtils import strip_labels_and_comments, parseObjDump2AsmByte
+
 import os
 import subprocess
 import sys
 
+from keystone import *
+
+from processUtils import strip_labels_and_comments, parseObjDump2AsmByte
+
 # ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 # ks = Ks(KS_ARCH_ARM, KS_MODE_ARM)
 ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
+
+
+def toLittleEndian(byteStr: str) -> str:
+    ret = ""
+    for i in range(0, len(byteStr), 8):
+        for j in range(6, -1, -2):
+            ret += byteStr[i + j: i + j + 2]
+    return ret
+
 
 # input: asm str ; output: asm str represent in byte
 def asmStr2Byte_keystone(asm: str) -> str:
@@ -21,22 +33,24 @@ def asmStr2Byte_keystone(asm: str) -> str:
         result += f"{i:02X}"
     return result
 
+
 def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") -> str:
     asm = strip_labels_and_comments(asm)
     # get bytes from clang
     # dump to tmp and run clang
     with open(tmpAsmPath, "w") as f:
         f.write(asm)
-    clangCmd = f"clang -c -target aarch64-none {tmpAsmPath} -o {tmpObjPath}"
+    clangCmd = f"clang -c -target aarch64-none {tmpAsmPath} -o {tmpObjPath} -march=armv8.1-a"  # use "-march=armv8.1-a" to support lse
     clangProcess = subprocess.run(clangCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if(clangProcess.returncode == 0):
+    if (clangProcess.returncode == 0):
         # run llvm objdump
-        objDumpCmd = f"llvm-objdump-14 -d {tmpObjPath}" 
-        llvmObjDumpProcess = clangProcess = subprocess.run(objDumpCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        if(llvmObjDumpProcess.returncode == 0):
+        objDumpCmd = f"llvm-objdump-15 -d {tmpObjPath}"
+        llvmObjDumpProcess = subprocess.run(objDumpCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if llvmObjDumpProcess.returncode == 0:
             # get result
             objDumpStr = llvmObjDumpProcess.stdout.decode()
-            byteStr = parseObjDump2AsmByte(objDumpStr)
+            byteStr = parseObjDump2AsmByte(objDumpStr).upper()
+            byteStr = toLittleEndian(byteStr)  # 注意到llvm-objdump-15是解析为了大端字节序(而我们想要小端)，所以要调换下
             return byteStr
         else:
             print(llvmObjDumpProcess.stderr.decode())
@@ -47,6 +61,7 @@ def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") ->
         else:
             print(clangProcess.stdout.decode())
         sys.exit(-1)
+
 
 def asmStr2Byte(asm: str, method="clang") -> str:
     # print(f"Using method {method} translating {asm}")
@@ -81,22 +96,26 @@ def asmFile2Byte(path: str, method="clang", delim="") -> str:
                     result += asmByte + delim
         else:
             content = f.read()
-            result = asmStr2Byte(content, method=method) 
+            result = asmStr2Byte(content, method=method)
+        # print("!!!", result)
         return result
 
 
 if __name__ == '__main__':
-    method = "keystone"
-    asmStr = '''
-    cmp x0, x1
-    b.ne l
-    add x0, x0, #1
-l:
-    add x0, x0, x1
-    ret
-'''
-    print(f"Origin Asm: {asmStr}")
-    print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
-    file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
-    print(f"Test converting same str in file {file_path}")
-    print(f"Convert to {asmFile2Byte(file_path, method=method)}")
+#     method = "keystone"
+#     asmStr = '''
+#     cmp x0, x1
+#     b.ne l
+#     add x0, x0, #1
+# l:
+#     add x0, x0, x1
+#     ret
+# '''
+#     print(f"Origin Asm: {asmStr}")
+#     print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
+#     file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
+#     print(f"Test converting same str in file {file_path}")
+#     print(f"Convert to {asmFile2Byte(file_path, method=method)}")
+    tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
+    print(f"Test converting same str in file {tmp_path}")
+    print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")
