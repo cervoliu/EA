@@ -43,8 +43,7 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
         # add ret
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
-        ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes)
-        return
+        return rawBytes
     else:
         print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
@@ -59,6 +58,7 @@ class symbolic_engine:
     addrPrefix = "addr"
 
     def __init__(self, **args) -> None:
+        self.rawBytes = None
         self.identifier = args.get('logger_name', 'SymboicExecution engine')
         self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE)
         self.bound = args.get('bound', 2)
@@ -155,11 +155,12 @@ class symbolic_engine:
         self.preCond.append(preCond)
 
     def loadProgram(self, path, start=DEF_START_ADDRESS):
-        loadAsmFile(self.ctx, path, start=start)
+        self.rawBytes = loadAsmFile(self.ctx, path, start=start)
 
-    def init_ctxt(self, path):
+
+    def init_ctxt(self, start=DEF_START_ADDRESS):
         """Setup memory and register values."""
-        self.loadProgram(path)
+        self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.rawBytes)
 
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
@@ -404,6 +405,8 @@ class symbolic_engine:
         execution_cnt = 0
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
+        # load rawBytes
+        self.loadProgram(path)
 
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
@@ -428,7 +431,7 @@ class symbolic_engine:
             self.symbolize_inputs(seed)
 
             # Init context memory
-            self.init_ctxt(path)
+            self.init_ctxt()
 
             # Emulate
             retVal = self.seed_emulate(entry)
