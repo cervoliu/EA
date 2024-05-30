@@ -21,6 +21,7 @@ class TestSymbolicEngine(unittest.TestCase):
         self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
         self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
         self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
+        self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
 
     """InEq Tests"""
 
@@ -110,6 +111,13 @@ class TestSymbolicEngine(unittest.TestCase):
         asmFile2 = f"{self.memDir}/strlen_ident.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
+
+    def test_memEq3(self):
+        # 数组正着算sum vs 倒着算
+        asmFile1 = f"{self.memDir}/sumArray_fixlen_original.s"
+        asmFile2 = f"{self.memDir}/sumArray_fixlen_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
     
     def test_memInEq1(self):
         asmFile1 = f"{self.memDir}/sumArray.s"
@@ -128,6 +136,103 @@ class TestSymbolicEngine(unittest.TestCase):
         asmFile2 = f"{self.memDir}/strlen_ident_inEq2.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
+
+    def test_memInEq4(self):
+        # 数组长度小了1
+        asmFile1 = f"{self.memDir}/sumArray_fixlen_original.s"
+        asmFile2 = f"{self.memDir}/sumArray_fixlen_2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_strcmp_InEq1(self):
+        # 做了个指令重排，导致结果可能出错
+        asmFile1 = f"{self.memDir}/strcmp.s"
+        asmFile2 = f"{self.memDir}/strcmp_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_strcmp_Eq1(self):
+        # 做了个指令重排，并且是正确的
+        asmFile1 = f"{self.memDir}/strcmp.s"
+        asmFile2 = f"{self.memDir}/strcmp_2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_addOne_Eq1(self):
+        # 遍历数组顺序相反
+        self.engine.setBound(4)
+        self.engine.checkMode = self.engine.CHECKMODE.PERBYTE
+        asmFile1 = f"{self.memDir}/addOne.s"
+        asmFile2 = f"{self.memDir}/addOne_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+        self.engine.checkMode = self.engine.CHECKMODE.WHOLEMEM
+
+    def test_addOne_Eq2(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 15
+
+        asmFile1 = f"{self.memDir}/addOne_fixlen.s"
+        asmFile2 = f"{self.memDir}/addOne_fixlen_1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, True)
+
+    def test_writeTest_Eq1(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 20
+
+        asmFile1 = f"{self.memDir}/writeTest.s"
+        asmFile2 = f"{self.memDir}/writeTest1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, True)
+
+    def test_writeTest_InEq1(self):
+        # fixed length
+        saved = self.engine.bound
+        self.engine.bound = 20
+
+        asmFile1 = f"{self.memDir}/writeTest.s"
+        asmFile2 = f"{self.memDir}/writeTest2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+        self.engine.bound = saved
+        self.assertEqual(equality, False)
+    
+    def test_atomicAddUint32_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicAddUint32/atomicAddUint32.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicAddUint32/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicAddUint64_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicAddUint64/atomicAddUint64.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicAddUint64/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicCAS32_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicCAS32/atomicCAS32.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicCAS32/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicOr_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicOr/atomicOrr.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicOr/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_atomicSwap64_Eq1(self):
+        asmFile1 = f"{self.benchmarkDir}/atomicSwap64/atomicSwap64.s"
+        asmFile2 = f"{self.benchmarkDir}/atomicSwap64/res.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
 
 if __name__ == "__main__":
     unittest.main()

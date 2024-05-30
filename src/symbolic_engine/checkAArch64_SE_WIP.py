@@ -25,15 +25,16 @@ def debug_print(mes: str, logger=None):
         else:
             print(mes)
 
-def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="clang"):
+""" assemble asm file from `path` to bytes"""
+def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
         # add ret
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
-        ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
-        return
+        # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
+        return rawBytes
     else:
         print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
@@ -58,6 +59,9 @@ class symbolic_engine:
         self.bound = args.get('bound', 2)
         self.solverTimeout = args.get('sto', 0)
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
+        self.directByte = args.get('directByte', False)
+
+        self.byteCache = dict()
 
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
@@ -151,13 +155,21 @@ class symbolic_engine:
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
         
-    def loadProgram(self, path, start=DEF_START_ADDRESS):
-        loadAsmFile(self.ctx, path, start=start)
+    def loadProgram(self, path, start=DEF_START_ADDRESS, directByte=False):
+        if not path in self.byteCache:
+            if not directByte:
+                byte = loadAsmFile(path, start=start)
+            else:
+                with open(path, 'rb') as f:
+                    byte = f.read()
+            #endif
+            self.byteCache[path] = byte
+        self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
     
 
     def init_ctxt(self, path):
         """Setup memory and register values."""
-        self.loadProgram(path)
+        self.loadProgram(path, self.directByte)
 
 
     def symbolize_inputs(self, seed: dict):
@@ -459,7 +471,7 @@ class symbolic_engine:
             self.logger.warning("---- No execution result for file2. ----")
 
         ast = self.ctx.getAstContext()
-        if self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
+        if result1 and result2 and self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
             self.logger.info("Using merge strategy to check register equivalence.")
             # try merge
             def mergeVal(v1, v2):
