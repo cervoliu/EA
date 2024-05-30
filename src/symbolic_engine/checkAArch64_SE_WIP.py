@@ -3,9 +3,7 @@ from functools import reduce
 import logging
 import time
 import re
-
 import sys
-sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
 from asm2byte import asmFile2Byte, asmStr2Byte
 
 _ctx = TritonContext(ARCH.AARCH64)
@@ -169,7 +167,7 @@ class symbolic_engine:
 
     def init_ctxt(self, path):
         """Setup memory and register values."""
-        self.loadProgram(path, self.directByte)
+        self.loadProgram(path, directByte=self.directByte)
 
 
     def symbolize_inputs(self, seed: dict):
@@ -631,7 +629,7 @@ def checkEquivalence(path1, path2):
 
 if __name__ == "__main__":
     # print("---- InEq Test. ----")
-    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE)
+    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
     # """InEq"""
     # print("---- InEq Test. ----")
     # prefix = "/home/arm64/Desktop/EA/data/inEqTests"

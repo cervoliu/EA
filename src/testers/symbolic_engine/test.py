@@ -1,5 +1,3 @@
-import sys
-sys.path.append('/home/arm64/Desktop/EA/src/symbolic_engine')
 from checkAArch64_SE import symbolic_engine
 
 
