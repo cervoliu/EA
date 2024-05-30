@@ -31,12 +31,6 @@ def debug_print(mes: str, logger=None):
 
 
 def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
-    # str1 = asmFile2Byte(path=path, method="clang")
-    # str2 = asmFile2Byte(path=path, method="keystone")
-    # print(str1)
-    # print(str2)
-    # assert(str1 == str2)
-
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
@@ -380,6 +374,8 @@ class symbolic_engine:
                         # # endfor
                         # seed = regularSeed
                         if seed:
+                            print("find a new seed:",seed)
+                            print("")
                             inputs.append(seed)
                     # =====
                     # else:
@@ -442,8 +438,7 @@ class symbolic_engine:
                 # return result
 
             generatedInput += [dict(seed)]
-            print(f"---------- Execution {execution_cnt} ends ----------")
-
+            print(f"---------- Execution {execution_cnt} ends, getting new seed ----------")
             ### seed2branch delete begins
             # newInputs = self.new_inputs(visitedBranches)
             # # for inputs in newInputs:
@@ -457,13 +452,15 @@ class symbolic_engine:
             newInputs = self.new_inputs(visitedBranches)
             for inputs in newInputs:
                 worklist += [dict(inputs)]
+            print(f"---------- get_seed ends ----------------------")
             print("")
             ### seed2branch delete ends
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
         print("generatedInput:", generatedInput)
         print("visited cond cnt:", execution_cnt)
-        return result
+        print("result =", result)
+        return result, execution_cnt
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
@@ -502,7 +499,7 @@ class symbolic_engine:
         def solve(constraint):
             global timeoutCnt
             debug_print(f"Solving: {constraint}", logger=self.logger)
-            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=1000) #self.solverTimeout)
             self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             if status == SOLVER_STATE.SAT:
                 if not model:
@@ -564,10 +561,10 @@ class symbolic_engine:
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
         self.logger.info(f"==== Concolic executing {path1} ====")
-        result_code1 = self.symbolicExecution(path1, pc)
+        result_code1,c1 = self.symbolicExecution(path1, pc)
         self.resetAll()
         self.logger.info(f"==== Concolic executing {path2} ====")
-        result_code2 = self.symbolicExecution(path2, pc)
+        result_code2,c2 = self.symbolicExecution(path2, pc)
         check_result = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end - start))}."
@@ -688,7 +685,9 @@ if __name__ == "__main__":
     # arraySum
     asmFile1 = f"{prefix}/addOne.s"
     asmFile2 = f"{prefix}/addOne_1.s"
-    assert (engine.check2AsmEquivalence(asmFile1, asmFile2), True)
+    # asmFile1 = "/home/q1w2e3r4/EA/EA//data/eqTests/csel.s"
+    # asmFile2 = "/home/q1w2e3r4/EA/EA//data/eqTests/csel_b.s"
+    assert (engine.check2AsmEquivalence(asmFile1, asmFile2))
     # engine.setBound(6400)
     # strlen
     # asmFile1 = f"{prefix}/strlen.s"

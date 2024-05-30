@@ -97,7 +97,6 @@ def asmFile2Byte(path: str, method="clang", delim="") -> str:
         else:
             content = f.read()
             result = asmStr2Byte(content, method=method)
-        print("!!!", result)
         return result
 
 
