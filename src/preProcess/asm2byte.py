@@ -6,23 +6,14 @@ import sys
 
 from keystone import *
 
-from processUtils import strip_labels_and_comments, parseObjDump2AsmByte
+from processUtils import strip_labels_and_comments, parseObjDump2AsmByte, toLittleEndian
 
 # ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 # ks = Ks(KS_ARCH_ARM, KS_MODE_ARM)
 ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 
-
-def toLittleEndian(byteStr: str) -> str:
-    ret = ""
-    for i in range(0, len(byteStr), 8):
-        for j in range(6, -1, -2):
-            ret += byteStr[i + j: i + j + 2]
-    return ret
-
-
 # input: asm str ; output: asm str represent in byte
-def asmStr2Byte_keystone(asm: str) -> str:
+def asmStr2Byte_keystone(asm: str, **kwarg) -> str:
     asm = strip_labels_and_comments(asm)
     # print(asm)
     encoding, _ = ks.asm(asm)
@@ -34,7 +25,7 @@ def asmStr2Byte_keystone(asm: str) -> str:
     return result
 
 
-def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") -> str:
+def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o", **kwarg) -> str:
     asm = strip_labels_and_comments(asm)
     # get bytes from clang
     # dump to tmp and run clang
@@ -50,7 +41,6 @@ def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") ->
             # get result
             objDumpStr = llvmObjDumpProcess.stdout.decode()
             byteStr = parseObjDump2AsmByte(objDumpStr).upper()
-            byteStr = toLittleEndian(byteStr)  # 注意到llvm-objdump-15是解析为了大端字节序(而我们想要小端)，所以要调换下
             return byteStr
         else:
             print(llvmObjDumpProcess.stderr.decode())
@@ -116,6 +106,7 @@ if __name__ == '__main__':
 #     file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
 #     print(f"Test converting same str in file {file_path}")
 #     print(f"Convert to {asmFile2Byte(file_path, method=method)}")
-    tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
+    # tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
+    tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/newCmds.s"
     print(f"Test converting same str in file {tmp_path}")
     print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")

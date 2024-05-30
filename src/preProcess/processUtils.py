@@ -2,6 +2,15 @@
 # future -- maybe use disassemb?
 import re
 
+PRINT_DISASM = True
+
+def toLittleEndian(byteStr: str) -> str:
+    ret = ""
+    for i in range(0, len(byteStr), 8):
+        for j in range(6, -1, -2):
+            ret += byteStr[i + j: i + j + 2]
+    return ret
+
 def strip_labels_and_comments(assembly_code, labels=False, comments=True):
     # Regular expression pattern to match labels and comments
     # pattern = r'^\s*([^\s:]+):|(?<!\S)//.*$'
@@ -16,10 +25,11 @@ def strip_labels_and_comments(assembly_code, labels=False, comments=True):
     
     return stripped_code
 
-def parseObjDump2AsmByte(objDumpStr: str):
+def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]+)\s+\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+((?:[0-9a-f]{2}\s+)+)\w+.*$')
-    instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+\w+.*$')
+    # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+\w+.*$')
+    instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+(.*)$', re.MULTILINE)
     # 提取指令字节码
     instructions = []
     # print(objDumpStr)
@@ -27,11 +37,16 @@ def parseObjDump2AsmByte(objDumpStr: str):
         match = instruction_pattern.match(line)
         if match:
             instructions.append(match.group(1).replace(' ', ''))
+            # if PRINT_DISASM:
+            #     byte = toLittleEndian(match.group(1))
+            #     byte = '\\x' + '\\x'.join(byte[i:i+2] for i in range(0, len(byte), 2))
+            #     disassembly = re.sub(r'\s+', ' ', match.group(2)).strip()
+            #     print(f"(b'{byte}', '{disassembly}'),")
 
     # 拼接指令字节码
     bytecode = ''.join(instructions)
-
-    return bytecode
+    # 注意到llvm-objdump-15是解析为了大端字节序(而我们想要小端)，所以要调换下
+    return toLittleEndian(bytecode)
 
 if __name__ == "__main__":
     # Example AArch64 assembly code with labels and comments
