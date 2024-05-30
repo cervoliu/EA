@@ -211,7 +211,7 @@ class symbolic_engine:
             self.addPreCond(self.preCondCallBack(self.ctx))
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
-        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""
+        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition), path_hash."""
         def show_path(execute_path):
             debug_print("detailed paths:")
             for instruction in execute_path:
@@ -219,6 +219,18 @@ class symbolic_engine:
                 instr = instruction[1]
                 debug_print(f"{pc}\t\t\t{instr}")
             debug_print("")
+
+        def get_path_hash(execute_path):
+            # hash规则：every jump site + ret site
+            key_site = list()
+            for i in range(1,len(execute_path)):
+                pc1 = execute_path[i-1][0]
+                pc2 = execute_path[i][0]
+                if pc2 - pc1 != 4:
+                    key_site.append((pc1, pc2))
+            
+            key_site.append(execute_path[-1][0]) # add ret site too  
+            return hash(tuple(key_site))
 
         bound_record = dict()
         execute_path = []
@@ -228,7 +240,7 @@ class symbolic_engine:
             if bound_record[pc] > self.bound:
                 self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
                 show_path(execute_path)
-                return None
+                return None, 0
 
             # debug_print(f"The value of x5 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x5))}")
 
@@ -253,7 +265,7 @@ class symbolic_engine:
         show_path(execute_path)
         # mem_expr = x0_expr.getAst()
 
-        return x0_expr.getAst(), mem_expr, pathCondition
+        return (x0_expr.getAst(), mem_expr, pathCondition), get_path_hash(execute_path)
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -406,6 +418,7 @@ class symbolic_engine:
 
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
+        path_list = list()
         worklist = list([{self.ctx.registers.x0: 0x50000}])
 
         # visited branches
@@ -422,7 +435,9 @@ class symbolic_engine:
 
             execution_cnt += 1
             print(f"---------- Execution {execution_cnt} starts, seed = {seed} ----------")
-
+            
+            generatedInput += [dict(seed)]
+            
             # Symbolize inputs
             self.symbolize_inputs(seed)
 
@@ -430,31 +445,29 @@ class symbolic_engine:
             self.init_ctxt()
 
             # Emulate
-            retVal = self.seed_emulate(entry)
+            retVal, path = self.seed_emulate(entry)
+            print(f"---------- Execution {execution_cnt} ends ----------")
+
             if retVal is not None:
-                result.append(retVal)
+                # check if this path has been visited
+                if path in path_list:
+                    idx = path_list.index(path)
+                    print(f"This path has been visited. (i.e path {idx})")
+                    print("go to next execution directly\n\n\n")
+                    continue
+                else:
+                    path_list.append(path)
+                    print(f"**********  find a new path ({len(path_list)}th) - {path} **********")
+                    result.append(retVal)
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
                 # return result
-
-            generatedInput += [dict(seed)]
-            print(f"---------- Execution {execution_cnt} ends, getting new seed ----------")
-            ### seed2branch delete begins
-            # newInputs = self.new_inputs(visitedBranches)
-            # # for inputs in newInputs:
-            # #     worklist += [dict(inputs)]
-            # for inputs in newInputs:
-            #     if inputs not in generatedInput and inputs not in worklist:
-            #         # note: not working for mem symbol
-            #         worklist += [dict(inputs)]
 
             # so now we use constraints to indicate visited (instead of inputs)
             newInputs = self.new_inputs(visitedBranches)
             for inputs in newInputs:
                 worklist += [dict(inputs)]
-            print(f"---------- get_seed ends ----------------------")
-            print("")
-            ### seed2branch delete ends
+            print("\n\n\n")
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
         print("generatedInput:", generatedInput)
