@@ -1,0 +1,18 @@
+from checkAArch64_SE_WIP import symbolic_engine
+import argparse
+
+parser = argparse.ArgumentParser(description='Asm equivalence checker.')
+
+parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
+parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
+parser.add_argument('--file2', '-f2', type=str, required=True, help='The second asm file')
+parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
+parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings.')
+
+
+if __name__ == "__main__":
+    args = parser.parse_args()
+    engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout, directByte=args.directByte)
+    engine.check2AsmEquivalence(args.file1, args.file2)
+
+# python main.py -f1 /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -f2 /home/arm64/Desktop/EA/data/benchmark/atomicOr/res.s

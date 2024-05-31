@@ -3,3 +3,4 @@ tmpTests
 venv
 .idea
 tmpTest*
+tmp*

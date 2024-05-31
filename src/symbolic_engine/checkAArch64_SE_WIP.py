@@ -3,7 +3,6 @@ from functools import reduce
 import logging
 import time
 import re
-
 import sys
 
 # sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
@@ -16,7 +15,7 @@ logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 
 DEF_START_ADDRESS = 0x40000
-DEBUG = True
+DEBUG = False
 
 MEM_MODEL_PREFIX = "memory#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
@@ -29,14 +28,15 @@ def debug_print(mes: str, logger=None):
         else:
             print(mes)
 
-
-def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="keystone"):
+""" assemble asm file from `path` to bytes"""
+def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
         # add ret
         retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
         rawBytes += retStatmentBytes
+        # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
         return rawBytes
     else:
         print(f"ERROR: `{path}` can not be coverted.")
@@ -46,7 +46,13 @@ def loadAsmFile(ctx: TritonContext, path: str, start=DEF_START_ADDRESS, method="
 class symbolic_engine:
     class SOLVEMETHOD:
         EMPTY = 0
-        MERGE = 1
+        MERGE_REG = 1
+        MERGE_MEM = 2
+        MERGE_EVERYTHING = 3
+    
+    class CHECKMODE:
+        WHOLEMEM = 0
+        PERBYTE = 1
 
     memPrefix = "mem"
     addrPrefix = "addr"
@@ -54,17 +60,22 @@ class symbolic_engine:
     def __init__(self, **args) -> None:
         self.rawBytes = None
         self.identifier = args.get('logger_name', 'SymboicExecution engine')
-        self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE)
+        self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
         self.bound = args.get('bound', 2)
         self.solverTimeout = args.get('sto', 0)
+        self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
+        self.directByte = args.get('directByte', False)
+
+        self.byteCache = dict()
+
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
         self.preCond = []
         # mem record
         self.memSymCnter = 0
         self.read_mem = dict()
-        self.write_mem = []
-        self.memConstraint = []
+        self.write_mem = set()
+        # self.memConstraint = []
         # call back
         self.preCondCallBack = None
 
@@ -117,16 +128,17 @@ class symbolic_engine:
             # self.memConstraint.append(ast.variable(addrVar) == memAccess.getLeaAst())
             self.read_mem[memAlias] = memAccess
 
-    def writeMemCallback(self, ctx, memAccess: MemoryAccess, value):
-        if memAccess.getLeaAst():
-            debug_print(f"collect written memory {memAccess}")
-            self.write_mem.append(memAccess)
+    def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
+        # if memAccess.getLeaAst():
+        # if not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName().count('sp') == 0:
+        debug_print(f"collect written memory {memAccess}")
+        self.write_mem.add(memAccess)
 
     def clearMemRecord(self):
         # self.read_mem.clear()
         self.write_mem.clear()
-        self.memConstraint.clear()
-
+        # self.memConstraint.clear()
+    
     def resetAll(self):
         self.clearMemCounter()
         self.clearMemRecord()
@@ -147,20 +159,30 @@ class symbolic_engine:
 
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
-
-    def loadProgram(self, path, start=DEF_START_ADDRESS):
-        self.rawBytes = loadAsmFile(self.ctx, path, start=start)
+        
+    def loadProgram(self, path, start=DEF_START_ADDRESS, directByte=False):
+        if not path in self.byteCache:
+            if not directByte:
+                byte = loadAsmFile(path, start=start)
+            else:
+                with open(path, 'rb') as f:
+                    byte = f.read()
+            #endif
+            self.byteCache[path] = byte
+        self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
+    
 
 
     def init_ctxt(self, start=DEF_START_ADDRESS):
         """Setup memory and register values."""
-        self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.rawBytes)
+        self.loadProgram(path, directByte=self.directByte)
+
 
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
         # self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
-        # self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+        self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
         self.ctx.setMode(MODE.MEMORY_ARRAY, True)
         self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
@@ -194,8 +216,8 @@ class symbolic_engine:
                 k = k.replace(MEM_MODEL_PREFIX, "0x")
                 address = int(k, 16)
                 value = v
-                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value)
-                debug_print(f"set the address {hex(address)} to byte {hex(v)}")
+                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
+                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
                 pass  # ignore
             else:
@@ -242,30 +264,48 @@ class symbolic_engine:
                 show_path(execute_path)
                 return None, 0
 
-            # debug_print(f"The value of x5 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x5))}")
-
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4)
             instruction = Instruction(pc, opcode)
             self.ctx.processing(instruction)
 
             inst_str = instruction.getDisassembly()
             execute_path.append((pc, inst_str))
-
-            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
+            # if inst_str.count("ldp") > 0:
+            #     debug_print(f"---- instruction: {inst_str}")
+            #     debug_print(f"---- The value of x0 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0))}")
+            #     debug_print(f"---- The value of [x0] before executing {hex(pc)} is {hex(self.ctx.getConcreteMemoryValue(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0)))}")
+            #     debug_print(f"---- The value of [x0] before executing {hex(pc)} is {self.ctx.getConcreteMemoryAreaValue(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0), 16)}")
+            #     debug_print(f"---- The value of x2, x3 after executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
 
         # endwhile
-        # register x0
-        x0_expr = self.ctx.getSymbolicRegister(self.ctx.registers.x0)
-        pathCondition = self.ctx.getPathPredicate()
-        # process written mem, (addrAst, valueAst)
-        # mem4Cmp = []
-        # for memAccess in self.write_mem:
-        #     mem4Cmp.append((memAccess.getLeaAst(), self.ctx.getMemoryAst(memAccess)) )
-        mem_expr = self.ctx.EA_getMemoryArrayAst()
-        show_path(execute_path)
-        # mem_expr = x0_expr.getAst()
 
-        return (x0_expr.getAst(), mem_expr, pathCondition), get_path_hash(execute_path)
+        # show_path(execute_path)
+
+        """ return value """
+        # path condition
+        pathCondition = self.ctx.getPathPredicate()
+        # register x0
+        x0_expr = self.ctx.getSymbolicRegister(self.ctx.registers.x0).getAst()
+        # memory
+        # whole array
+        memoryAst = self.ctx.EA_getMemoryArrayAst()
+        if self.checkMode == self.CHECKMODE.WHOLEMEM:
+            return x0_expr, memoryAst, pathCondition 
+        # process written mem, (addrAst, valueAst) per byte
+        ast = self.ctx.getAstContext()
+        gpr_size = self.ctx.getGprBitSize()
+        memoryDict = dict()
+        for memAccess in self.write_mem:
+            size = memAccess.getSize()
+            addr = memAccess.getAddress()
+            originAccessAst = memAccess.getLeaAst() if memAccess.getLeaAst() is not None else ast.bv(addr, gpr_size)
+            while size > 0:
+                accessAst = ast.bvadd(originAccessAst, ast.bv(size - 1, gpr_size))
+                valueAst = ast.select(memoryAst, accessAst)
+                memoryDict.update({accessAst: valueAst})
+                size -= 1
+        
+        return x0_expr, memoryDict, pathCondition
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -318,11 +358,8 @@ class symbolic_engine:
                         #     pathRecord.pop()
                         # ====
                         # Ask for a model
-                        # constraint = astCtxt.land([previousConstraints, branch['constraint']])
-                        constraint = astCtxt.land(
-                            [previousConstraints, branch['constraint']] + self.memConstraint + self.preCond)
-                        # TODO: memConstraint have never been assigned?
-                        # TODO: if assigned, it should be updated in for-loop, rather than invariant
+                        # constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.memConstraint + self.preCond )
+                        constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.preCond )
 
                         # seed2branch begins
                         constraint_hash = constraint.getHash()
@@ -331,6 +368,7 @@ class symbolic_engine:
                         else:
                             visitedBranches.add(constraint_hash)
                         # seed2branch ends
+                        
                         debug_print(f"Asking seed constraint {constraint}...")
                         models = self.ctx.getModel(constraint)
                         debug_print(f"Done seed model solving... Model: {models}")
@@ -484,9 +522,8 @@ class symbolic_engine:
             self.logger.warning("---- No execution result for file2. ----")
 
         ast = self.ctx.getAstContext()
-        if self.solveMethod == "merge":
-            self.logger.info("Using merge strategy to check equivalence.")
-
+        if result1 and result2 and self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
+            self.logger.info("Using merge strategy to check register equivalence.")
             # try merge
             def mergeVal(v1, v2):
                 val1, mem1, pc1 = v1
@@ -531,8 +568,8 @@ class symbolic_engine:
         timeoutCnt = 0
         for res1 in register1:
             for res2 in register2:
-                res1Value, mem4Cmp1, pathCond1 = res1
-                res2Value, mem4Cmp2, pathCond2 = res2
+                res1Value, _, pathCond1 = res1
+                res2Value, _, pathCond2 = res2
                 # (preCond && path1 && path2) && (resV1 != resV2)
                 # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
                 constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
@@ -543,26 +580,57 @@ class symbolic_engine:
                     return False, model
             # endfor
         # endfor
-        self.logger.info("Checking memory equivalence.")
-        for res1 in result1:
-            for res2 in result2:
-                res1Value, mem4Cmp1, pathCond1 = res1
-                res2Value, mem4Cmp2, pathCond2 = res2
-                # (preCond + addr1 == addr2 && path1 && path2) && (resV1 != resV2)
-                # for addr1, val1 in mem4Cmp1:
-                #     for addr2, val2 in mem4Cmp2:
-                #         constraint = ast.land([val1 != val2, pathCond1, pathCond2, addr1 == addr2] + self.preCond)
-                #         res, model = solve(constraint)
-                #         if res:
-                #             return False, model
+        if self.checkMode == self.CHECKMODE.WHOLEMEM:
+            self.logger.info("Checking whole memory equivalence.")
+            for res1 in result1:
+                for res2 in result2:
+                    _, memoryArray1, pathCond1 = res1
+                    _, memoryArray2, pathCond2 = res2
+                    constraint = ast.land([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
+                    # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
+                    res, model = solve(constraint)
+                    if res:
+                        self.logger.info("Memory Inequivalence.")
+                        return False, model
                 # endfor
-                constraint = ast.land([pathCond1, pathCond2, mem4Cmp1 != mem4Cmp2] + self.preCond)
-                res, model = solve(constraint)
-                if res:
-                    self.logger.info("Memory Inequivalence.")
-                    return False, model
             # endfor
-        # endfor
+        elif self.checkMode == self.CHECKMODE.PERBYTE:
+            self.logger.info("Checking memory equivalence per byte.")
+            for res1 in result1:
+                for res2 in result2:
+                    _, memoryBytes1, pathCond1 = res1
+                    _, memoryBytes2, pathCond2 = res2
+                    if self.solveMethod == self.SOLVEMETHOD.MERGE_MEM or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
+                        self.logger.info("Using merge strategy to check byte equivalence.")
+                        bytesConstraint = None
+                        for addr1, byte1 in memoryBytes1.items():
+                            for addr2, byte2 in memoryBytes2.items():
+                                onebyteConstraint = ast.land([addr1 == addr2, byte1 != byte2])
+                                bytesConstraint = onebyteConstraint if not bytesConstraint else ast.lor([bytesConstraint, onebyteConstraint])
+                        # endfor
+                        if bytesConstraint is not None:
+                            constraint = ast.land([pathCond1, pathCond2, bytesConstraint] + self.preCond)
+                            res, model = solve(constraint)
+                            if res:
+                                self.logger.info("Memory Inequivalence.")
+                                return False, model
+                    else:
+                        for addr1, byte1 in memoryBytes1.items():
+                            for addr2, byte2 in memoryBytes2.items():
+                                constraint = ast.land([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
+                                res, model = solve(constraint)
+                                if res:
+                                    self.logger.info("Memory Inequivalence.")
+                                    return False, model
+                            # endfor
+                        # endfor
+                    # endif
+                # endfor
+            # endfor
+        else:
+            self.logger.error(f"Error: Unknown mode {self.checkMode}.")
+            raise ValueError(f"[CheckResultEquivalence] Wrong check mode {self.checkMode}")
+        # endif
         if timeoutCnt > 0:
             self.logger.warning(f"Waring: equal result is unsound due to {timeoutCnt} timeout tasks.")
         self.logger.info("RESULT: Equal.")
@@ -616,7 +684,7 @@ def checkEquivalence(path1, path2):
 
 if __name__ == "__main__":
     # print("---- InEq Test. ----")
-    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE)
+    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
     # """InEq"""
     # print("---- InEq Test. ----")
     # prefix = "/home/arm64/Desktop/EA/data/inEqTests"
@@ -681,20 +749,15 @@ if __name__ == "__main__":
 
     # """Mem Test"""
 
-    # prefix = "/home/arm64/Desktop/EA/data/memoryTests"
-    prefix = "/home/q1w2e3r4/EA/EA//data/memoryTests"
-
-
-    def cb(ctx: TritonContext):
-        # res: register value, path constriant
-        x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
-        x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
-        return x0 == DEF_START_ADDRESS + 0x10000
-
-
+    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+    # def cb(ctx: TritonContext):
+    #     # res: register value, path constriant
+    #     x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
+    #     x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
+    #     return x0 == DEF_START_ADDRESS + 0x10000
     # engine.addPreCondCallback(cb)
-    # engine.setBound(20)
-    # engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    engine.checkMode = engine.CHECKMODE.PERBYTE
     # arraySum
     asmFile1 = f"{prefix}/addOne.s"
     asmFile2 = f"{prefix}/addOne_1.s"

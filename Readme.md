@@ -1,31 +1,31 @@
 ## Build
-1. keystone
+1. keystone (optional)
 
 ```
     pip install keystone-engine
 ```
 
-2. Clang(optional)
+2. Clang
 
-The [asm2Byte](src/preProcess/asm2byte.py) version maybe used with [clang](https://clang.llvm.org/). We have initally tested it with version 14.0.0-1ubuntu1.1. Other versions are untested; you can try to use them, but YMMV.
+Our assembler version now use [clang](https://clang.llvm.org/). We have tested our implementation with version llvm 15. Other versions are untested; you can try to use them, but YMMV.
 
 3. Triton
 
-[Triton](https://github.com/JonathanSalwan/Triton) relies on the following dependencies:
+[Triton](https://github.com/GreenieQwQ/EA_Trition.git) relies on the following dependencies:
 
 ```
-* libcapstone                >= 4.0.x   https://github.com/capstone-engine/capstone
+* libcapstone                >= 5.0.1   https://github.com/capstone-engine/capstone
 * libboost      (optional)   >= 1.68
 * libpython     (optional)   >= 3.6
-* libz3                      >= 4.6.0   https://github.com/Z3Prover/z3
+* libz3                      >= 4.8.12  https://github.com/Z3Prover/z3
 * libbitwuzla   (optional)   >= 0.2.x   https://github.com/bitwuzla/bitwuzla
-* llvm          (optional)   >= 12
+* llvm                       >= 15
 ```
 
 For ubuntu 22.04, run
 
 ```
-$ git clone https://github.com/JonathanSalwan/Triton
+$ git clone https://github.com/GreenieQwQ/EA_Trition.git
 $ cd Triton
 $ mkdir build ; cd build
 $ cmake ..
@@ -33,13 +33,14 @@ $ make -j3
 $ sudo make install
 ```
 
-Note: maybe `python setup.py` also help.
+Note: maybe simply run  `python setup.py build` and copy the built python stubs to your python enviroment root also do the job (reference `EA_Trition/fastbuild.sh`).
 
 
 Other platform are untested; you can try to use them, but YMMV.
 
-## Run
+## How to Check Equivalence
 
+<<<<<<< HEAD
 First, change the python command in `src/config.py` 
 ```python
     ROOT_DIR = '/home/q1w2e3r4/EA/EA' # TODO: replace it with YOUR_GIT_DIR_LOCATION
@@ -49,12 +50,55 @@ just replace it with your own git_dir (In this dir you can see Readme.md)
 
 
 Then run
+=======
+First, change the current directory to the root of the EA project. Then run
+>>>>>>> 25b8d8a6f2bbb6691e6c82d2b6f18dd96f6ac13d
 
 ```
-    python src/testers/symbolic_engine/test.py
+    $ ./run.sh -f1 <ASM_FILE1> -f2 <ASM_FILE2> 
 ```
 
-to test and run everything.
+For example, try
+
+```
+    $ ./run.sh -f1 data/inEqTests/p7.s -f2 data/inEqTests/p7_add1.s
+```
+
+or
+
+```
+    $ ./run.sh -f1 data/memoryTests/sumArray.s -f2 data/memoryTests/sumArray_inEq.s 
+```
+
+with memory involved.
+
+### Note
+
+The `run.sh` simply expands to
+
+```shell
+export PYTHONPATH="src/preProcess":$PYTHONPATH
+export PYTHONPATH="src/symbolic_engine":$PYTHONPATH
+python src/main.py $@
+```
+
+which means that you can simply set the enviroment variable `PYTHONPATH` with the **absolute path** of `src/preProcess` and `src/symbolic_engine`, then you can run `main.py` everywhere.
+
+### Options
+
+```
+    options:
+  -h, --help            show this help message and exit
+  --bound BOUND, -b BOUND
+                        Equivalence checking bound (default: 4)
+  --file1 FILE1, -f1 FILE1
+                        The first asm file
+  --file2 FILE2, -f2 FILE2
+                        The second asm file
+  --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
+                        SMT timeout in milliseconds (default: 0 -- no timeout)
+  --directByte, -db     Prompt that the asm files are in byte form instead of strings.
+```
 
 ## AArch64 semantics reference
 
