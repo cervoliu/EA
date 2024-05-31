@@ -5,3 +5,6 @@ venv
 tmpTest*
 tmp*
 1.txt
+.idea
+.pytest_cache
+.vscode
