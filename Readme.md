@@ -40,19 +40,7 @@ Other platform are untested; you can try to use them, but YMMV.
 
 ## How to Check Equivalence
 
-<<<<<<< HEAD
-First, change the python command in `src/config.py` 
-```python
-    ROOT_DIR = '/home/q1w2e3r4/EA/EA' # TODO: replace it with YOUR_GIT_DIR_LOCATION
-```
-just replace it with your own git_dir (In this dir you can see Readme.md)
-
-
-
-Then run
-=======
 First, change the current directory to the root of the EA project. Then run
->>>>>>> 25b8d8a6f2bbb6691e6c82d2b6f18dd96f6ac13d
 
 ```
     $ ./run.sh -f1 <ASM_FILE1> -f2 <ASM_FILE2> 

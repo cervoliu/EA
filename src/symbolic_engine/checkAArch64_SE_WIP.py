@@ -173,7 +173,7 @@ class symbolic_engine:
     
 
 
-    def init_ctxt(self, start=DEF_START_ADDRESS):
+    def init_ctxt(self, path):
         """Setup memory and register values."""
         self.loadProgram(path, directByte=self.directByte)
 
@@ -270,6 +270,8 @@ class symbolic_engine:
 
             inst_str = instruction.getDisassembly()
             execute_path.append((pc, inst_str))
+
+            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
             # if inst_str.count("ldp") > 0:
             #     debug_print(f"---- instruction: {inst_str}")
             #     debug_print(f"---- The value of x0 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0))}")
@@ -279,8 +281,7 @@ class symbolic_engine:
 
         # endwhile
 
-        # show_path(execute_path)
-
+        show_path(execute_path)
         """ return value """
         # path condition
         pathCondition = self.ctx.getPathPredicate()
@@ -290,7 +291,7 @@ class symbolic_engine:
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            return x0_expr, memoryAst, pathCondition 
+            return (x0_expr, memoryAst, pathCondition),  get_path_hash(execute_path)
         # process written mem, (addrAst, valueAst) per byte
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
@@ -305,7 +306,7 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         
-        return x0_expr, memoryDict, pathCondition
+        return (x0_expr, memoryDict, pathCondition), get_path_hash(execute_path)
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -456,11 +457,12 @@ class symbolic_engine:
 
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
-        path_list = list()
+
         worklist = list([{self.ctx.registers.x0: 0x50000}])
 
         # visited branches
-        # up to now, we use hashvalue of path constraint to indicate the branch
+        # up to now, we use hashvalue of path_hash to indicate the branch
+        path_list = list()
         visitedBranches = set()
 
         # result
@@ -480,22 +482,22 @@ class symbolic_engine:
             self.symbolize_inputs(seed)
 
             # Init context memory
-            self.init_ctxt()
+            self.init_ctxt(path)
 
             # Emulate
-            retVal, path = self.seed_emulate(entry)
+            retVal, path_hash = self.seed_emulate(entry)
             print(f"---------- Execution {execution_cnt} ends ----------")
 
             if retVal is not None:
                 # check if this path has been visited
-                if path in path_list:
-                    idx = path_list.index(path)
+                if path_hash in path_list:
+                    idx = path_list.index(path_hash)
                     print(f"This path has been visited. (i.e path {idx})")
                     print("go to next execution directly\n\n\n")
                     continue
                 else:
-                    path_list.append(path)
-                    print(f"**********  find a new path ({len(path_list)}th) - {path} **********")
+                    path_list.append(path_hash)
+                    print(f"**********  find a new path ({len(path_list)}th) - {path_hash} **********")
                     result.append(retVal)
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
