@@ -35,6 +35,13 @@ $ sudo make install
 
 Note: maybe simply run  `python setup.py build` and copy the built python stubs to your python enviroment root also do the job (reference `EA_Trition/fastbuild.sh`).
 
+Note2: note that the capstone version is 5.0.1. And maybe you should run
+
+```
+    $ ln -s /usr/lib/libcapstone.so.5 /usr/lib/x86_64-linux-gnu/libcapstone.so
+```
+
+to manually link capstone with the runtime library.
 
 Other platform are untested; you can try to use them, but YMMV.
 
