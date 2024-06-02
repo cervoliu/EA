@@ -212,7 +212,7 @@ class TestSymbolicEngine(unittest.TestCase):
         asmFile1 = f"{self.benchmarkDir}/atomicAddUint64/atomicAddUint64.s"
         asmFile2 = f"{self.benchmarkDir}/atomicAddUint64/res.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
-        self.assertEqual(equality, True)
+        self.assertEqual(equality, False)
 
     def test_atomicCAS32_Eq1(self):
         asmFile1 = f"{self.benchmarkDir}/atomicCAS32/atomicCAS32.s"

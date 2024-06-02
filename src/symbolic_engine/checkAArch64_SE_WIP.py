@@ -5,6 +5,7 @@ import time
 import re
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte
+import json
 
 _ctx = TritonContext(ARCH.AARCH64)
 
@@ -13,6 +14,7 @@ logging.basicConfig(level=logging.DEBUG,
 DEF_START_ADDRESS = 0x40000
 DEBUG = False
 
+REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
 
@@ -52,24 +54,22 @@ class symbolic_engine:
     addrPrefix = "addr"
 
     def __init__(self, **args) -> None:
+        # args
         self.identifier = args.get('logger_name', 'SymboicExecution engine')
         self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
         self.bound = args.get('bound', 2)
         self.solverTimeout = args.get('sto', 0)
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
-
+        # utils
         self.byteCache = dict()
-
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
-        self.preCond = []
         # mem record
-        self.memSymCnter = 0
-        self.read_mem = dict()
+        self.read_mem = set()
         self.write_mem = set()
-        # self.memConstraint = []
-        # call back
+        # preCond
+        self.preCond = []
         self.preCondCallBack = None
 
     def addPreCondCallback(self, function):
@@ -90,36 +90,9 @@ class symbolic_engine:
     def getSolveMethod(self):
         return self.solveMethod
 
-    def clearMemCounter(self):
-        self.memSymCnter = 0
-        self.read_mem.clear()
-    
-    def getMemCounter(self):
-        return self.memSymCnter
-
-    def incMemCounter(self):
-        self.memSymCnter = self.memSymCnter + 1
-    
-    def extractMemIndex(self, alias: str):
-        match = re.search(r'mem_(\d+)', alias)
-        if match:
-            return int(match.group(1))
-        else:
-            return -1  # unmatch
-
     def readMemCallback(self, ctx: TritonContext, memAccess:MemoryAccess):
-        '''Symbolize every referenced mem'''
-        # Note: do not re-symbolize memory when it is already symbolized!
-        if memAccess.getLeaAst() and not ctx.isMemorySymbolized(memAccess):
-            count = self.getAndIncMemCounter()
-            memAlias = f'{self.memPrefix}_{count}'
-            # addrAlias = f'{self.addrPrefix}_{count}'
-            # addrVar = self.ctx.newSymbolicVariable(64, addrAlias)
-            self.ctx.symbolizeMemory(memAccess, memAlias)
-            debug_print(f"symbolize first read memory {memAccess} with {memAlias}")
-            # ast = self.ctx.getAstContext()
-            # self.memConstraint.append(ast.variable(addrVar) == memAccess.getLeaAst())
-            self.read_mem[memAlias] = memAccess
+        """Collect every read mem"""
+        self.read_mem.add(memAccess)
 
     def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
         # if memAccess.getLeaAst():
@@ -127,18 +100,15 @@ class symbolic_engine:
         debug_print(f"collect written memory {memAccess}")
         self.write_mem.add(memAccess)
 
-    def clearMemRecord(self):
-        # self.read_mem.clear()
-        self.write_mem.clear()
-        # self.memConstraint.clear()
-    
-    def resetAll(self):
-        self.clearMemCounter()
-        self.clearMemRecord()
+    def clearReadMemRecord(self):
+        self.read_mem.clear()
 
-    def getAndIncMemCounter(self):
-        self.incMemCounter()
-        return self.getMemCounter()-1
+    def clearWrittenMemRecord(self):
+        self.write_mem.clear()
+    
+    def clearAllMemRecord(self):
+        self.clearReadMemRecord()
+        self.clearWrittenMemRecord()
 
     def setSolver(self, solver: SOLVER):
         self.ctx.setSolver(solver)
@@ -164,10 +134,84 @@ class symbolic_engine:
             self.byteCache[path] = byte
         self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
     
-
-    def init_ctxt(self, path):
+    def init_ctxt(self, path, start=DEF_START_ADDRESS):
         """Setup memory and register values."""
-        self.loadProgram(path, directByte=self.directByte)
+        self.loadProgram(path, start=start, directByte=self.directByte)
+
+    def dumpCexToJson(self, cex, outputPath):
+        with open(outputPath, 'w') as f:
+            json.dump(cex, f, indent=2)
+
+    def postProcess_cex(self, cex, path1, path2, outputPath, entry=DEF_START_ADDRESS):        
+        def exec_cex(path):
+            self.clearAllMemRecord()
+            self.ctx.reset()
+            self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+            self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+            self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+            self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+            self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+            self.seed_ctxt(seed=cex)
+            self.init_ctxt(path, start=entry)
+            self.seed_emulate(entry)
+        readMem = set()
+        def collect_readAddr():
+            for memAccess in self.read_mem:
+                size = memAccess.getSize()
+                addr = memAccess.getAddress()
+                while size > 0:
+                    readMem.add(addr + size - 1)
+                    size -= 1
+            return readMem
+        
+        
+        exec_cex(path1)
+        collect_readAddr()
+        exec_cex(path2)
+        collect_readAddr()
+        # regularize seed
+        regular_cex = dict()
+        default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        for k, v in list(cex.items()):
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+                regular_cex[k] = v  # same
+                # print(f"add {k}: {v}")
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            else:   # register
+                regular_cex[REG_PREFFIX + k.getName()] = v
+            # endif
+        # endfor
+        for addr in readMem:
+            key = MEM_MODEL_PREFIX + hex(addr)[2:]
+            # Note: maybe buggy when add stack prefix?
+            if key not in regular_cex:
+                debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
+                regular_cex[key] = default_mem_value
+        # endfor
+        self.dumpCexToJson(regular_cex, outputPath)
+
+    def seed_ctxt(self, seed):
+        """Seed registers and mems"""
+        debug_print(f"init seed... Seed: {seed}")
+        # first set default value
+        default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        self.ctx.EA_setDefaultMemoryValue(default_mem_value)
+        debug_print(f"setting the default memvalue to {hex(default_mem_value)}")
+
+        for k, v in list(seed.items()):
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+                k = k.replace(MEM_MODEL_PREFIX, "0x")
+                address = int(k, 16)
+                value = v
+                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
+                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            else:
+                self.ctx.setConcreteRegisterValue(k, v)
+                debug_print(f"set register {k} to {hex(v)}")
+        # endfor
 
 
     def symbolize_inputs(self, seed: dict):
@@ -196,25 +240,7 @@ class symbolic_engine:
                 # end try
 
         """Seed registers and mems for taken branches."""
-        debug_print(f"init seed... Seed: {seed}")
-        # first set default value
-        default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
-        self.ctx.EA_setDefaultMemoryValue(default_mem_value)
-        debug_print(f"setting the default memvalue to {hex(default_mem_value)}")
-
-        for k, v in list(seed.items()):
-            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
-                k = k.replace(MEM_MODEL_PREFIX, "0x")
-                address = int(k, 16)
-                value = v
-                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
-                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
-            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-                pass # ignore
-            else:
-                self.ctx.setConcreteRegisterValue(k, v)
-                debug_print(f"set register {k} to {hex(v)}")
-        # endfor
+        self.seed_ctxt(seed)
 
         """Symbolize all registers."""
         symbolize_all_regs()
@@ -246,20 +272,13 @@ class symbolic_engine:
 
             # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
 
-            opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4)
+            opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
             self.ctx.processing(instruction)
             pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
 
             inst_str = instruction.getDisassembly()
             execute_path.append((pc, inst_str))
-            # if inst_str.count("ldp") > 0:
-            #     debug_print(f"---- instruction: {inst_str}")
-            #     debug_print(f"---- The value of x0 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0))}")
-            #     debug_print(f"---- The value of [x0] before executing {hex(pc)} is {hex(self.ctx.getConcreteMemoryValue(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0)))}")
-            #     debug_print(f"---- The value of [x0] before executing {hex(pc)} is {self.ctx.getConcreteMemoryAreaValue(self.ctx.getConcreteRegisterValue(self.ctx.registers.x0), 16)}")
-            #     debug_print(f"---- The value of x2, x3 after executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
-
         # endwhile
 
         # show_path(execute_path)
@@ -289,6 +308,25 @@ class symbolic_engine:
                 size -= 1
         
         return x0_expr, memoryDict, pathCondition
+
+    def regular_model(self, model):
+        seed = dict()
+        for k, v in list(model.items()):
+            # Get the symbolic variable assigned to the model
+            # Save the new input as seed.
+            try:
+                symVar = self.ctx.getSymbolicVariable(k)
+                if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE: 
+                    # Register case
+                    seed.update({self.ctx.getRegister(symVar.getOrigin()): v.getValue()})
+                else:
+                    # Mem case
+                    seed.update({symVar.getAlias(): v.getValue()})
+                    pass
+            except TypeError as e:
+                seed.update({v.getVariable().getAlias(): v.getValue()})
+        # endfor
+        return seed
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -353,27 +391,7 @@ class symbolic_engine:
                                 
                         #         pass
                         #         # seed.update({symVar.getOrigin(): v.getValue()})
-                        seed = dict()
-                        for k, v in list(models.items()):
-                            # Get the symbolic variable assigned to the model
-                            # Save the new input as seed.
-                            try:
-                                symVar = self.ctx.getSymbolicVariable(k)
-                                if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE: 
-                                    # Register case
-                                    seed.update({self.ctx.getRegister(symVar.getOrigin()): v.getValue()})
-                                else:
-                                    # Mem case
-                                    # Question: is it meaningless to symbolize the memvalue when index is arbitrary?
-                                    # IMPORTANT: Question2: when mem_{index} is not equal for every execution, how to judge the two seeds are `equal`?
-                                    # # Answer: based on astCtxt.land([previousConstraints, branch['constraint']])?
-                                    seed.update({symVar.getAlias(): v.getValue()})
-                                    pass
-                                    # seed.update({symVar.getOrigin(): v.getValue()})
-                            except TypeError as e:
-                                seed.update({v.getVariable().getAlias(): v.getValue()})
-                                # self.logger.warning(f"Error when parsing seed {k}. Ignoring this value. Model:{models}. Message: {e}.")
-                        # endfor
+                        seed = self.regular_model(models)
                         # regular seed
                         # regularSeed = dict()
                         # for k, v in list(seed.items()):
@@ -408,7 +426,7 @@ class symbolic_engine:
         # Clear the path constraints to be clean at the next execution.
         self.ctx.clearPathConstraints()
         # Clear memRecord for next execution
-        self.clearMemRecord()
+        self.clearWrittenMemRecord()
 
         return inputs
 
@@ -580,21 +598,25 @@ class symbolic_engine:
         self.logger.info("RESULT: Equal.")   
         return True, None
 
-    def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS):
-        self.resetAll()
+    def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS, cexPath=None):
+        self.clearAllMemRecord()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
         self.logger.info(f"==== Concolic executing {path1} ====")
         result_code1 = self.symbolicExecution(path1, pc)
-        self.resetAll()
+        self.clearAllMemRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2, pc)
-        check_result = self.checkResultEquivalence(result_code1, result_code2)
+        result, model = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
-        return check_result
+        if cexPath and not result:
+            self.postProcess_cex(self.regular_model(model), path1, path2, entry=pc, outputPath=cexPath)
+            self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
+
+        return result, model
 
 
 
