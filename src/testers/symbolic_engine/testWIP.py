@@ -20,6 +20,7 @@ class TestSymbolicEngine(unittest.TestCase):
         self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
         self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
         self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
+        self.stackDir = "/home/arm64/Desktop/EA/data/stackTests"
 
     """InEq Tests"""
 
@@ -231,6 +232,33 @@ class TestSymbolicEngine(unittest.TestCase):
         asmFile2 = f"{self.benchmarkDir}/atomicSwap64/res.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
+    
+    """Stack mode test"""
+    """Stack Eq Tests"""
+    def test_stack_Eq1(self):
+        self.engine.enableStackArray()
+        asmFile1 = f"{self.stackDir}/ex1.s"
+        asmFile2 = f"{self.stackDir}/ex1_eq.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath)
+        self.assertEqual(equality, True)
+        self.engine.disableStackArray()
+
+    """Stack InEq Tests"""
+    def test_nostack_inEq1(self):
+        self.engine.disableStackArray()
+        asmFile1 = f"{self.stackDir}/ex1.s"
+        asmFile2 = f"{self.stackDir}/ex1_eq.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_stack_inEq1(self):
+        self.engine.enableStackArray()
+        asmFile1 = f"{self.stackDir}/ex1.s"
+        asmFile2 = f"{self.stackDir}/ex1_ineq.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+        self.engine.disableStackArray()
+
 
 if __name__ == "__main__":
     unittest.main()

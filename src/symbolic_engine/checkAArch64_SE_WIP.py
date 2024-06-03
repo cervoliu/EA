@@ -16,7 +16,9 @@ DEBUG = False
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
+STACK_MODEL_PREFIX = "stack#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
+DEF_STACK_MODEL_PREFIX = "defStack"
 
 def debug_print(mes: str, logger=None):
     if DEBUG:
@@ -59,6 +61,7 @@ class symbolic_engine:
         self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
         self.bound = args.get('bound', 2)
         self.solverTimeout = args.get('sto', 0)
+        self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
         # utils
@@ -71,6 +74,14 @@ class symbolic_engine:
         # preCond
         self.preCond = []
         self.preCondCallBack = None
+
+    def enableStackArray(self):
+        self.logger.info(f"Enable stack array mode.")
+        self.stackArray = True
+    
+    def disableStackArray(self):
+        self.logger.info(f"Disable stack array mode.")
+        self.stackArray = False
 
     def addPreCondCallback(self, function):
         self.preCondCallBack = function
@@ -96,7 +107,7 @@ class symbolic_engine:
 
     def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
         # if memAccess.getLeaAst():
-        # if not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName().count('sp') == 0:
+        # if not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName() != ctx.registers.sp.getName():
         debug_print(f"collect written memory {memAccess}")
         self.write_mem.add(memAccess)
 
@@ -149,6 +160,8 @@ class symbolic_engine:
             self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
             self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
             self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+            if self.stackArray:
+                self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
             self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
             self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
             self.seed_ctxt(seed=cex)
@@ -172,11 +185,15 @@ class symbolic_engine:
         # regularize seed
         regular_cex = dict()
         default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
         for k, v in list(cex.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
                 regular_cex[k] = v  # same
-                # print(f"add {k}: {v}")
+            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
+                regular_cex[k] = v  # same
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:   # register
                 regular_cex[REG_PREFFIX + k.getName()] = v
@@ -184,7 +201,7 @@ class symbolic_engine:
         # endfor
         for addr in readMem:
             key = MEM_MODEL_PREFIX + hex(addr)[2:]
-            # Note: maybe buggy when add stack prefix?
+            # Note: maybe buggy when add stack prefix? -- default to memory prefix
             if key not in regular_cex:
                 debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
                 regular_cex[key] = default_mem_value
@@ -197,7 +214,10 @@ class symbolic_engine:
         # first set default value
         default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
         self.ctx.EA_setDefaultMemoryValue(default_mem_value)
-        debug_print(f"setting the default memvalue to {hex(default_mem_value)}")
+        debug_print(f"setting the default memory value to {hex(default_mem_value)}")
+        default_stack_value = seed.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        self.ctx.EA_setDefaultStackValue(default_stack_value)
+        debug_print(f"setting the default stack value to {hex(default_stack_value)}")
 
         for k, v in list(seed.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
@@ -205,8 +225,18 @@ class symbolic_engine:
                 address = int(k, 16)
                 value = v
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
-                debug_print(f"setting the address {hex(address)} to byte {hex(v)}")
+                debug_print(f"setting the memory address {hex(address)} to byte {hex(v)}")
+            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):  
+                k = k.replace(MEM_MODEL_PREFIX, "0x")
+                address = int(k, 16)
+                value = v
+                memAccess = MemoryAccess(address, CPUSIZE.BYTE)
+                memAccess.setBaseRegister(self.ctx.registers.sp)
+                self.ctx.EA_setOnlyConcreteMemoryValue(memAccess, value, False)
+                debug_print(f"setting the stack address {hex(address)} to byte {hex(v)}") 
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:
                 self.ctx.setConcreteRegisterValue(k, v)
@@ -220,6 +250,8 @@ class symbolic_engine:
         # self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
         self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
         self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        if self.stackArray:
+            self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
         self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
         # self.ctx.concretizeAllMemory()

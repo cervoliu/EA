@@ -83,16 +83,19 @@ which means that you can simply set the enviroment variable `PYTHONPATH` with th
 
 ```
     options:
-  -h, --help            show this help message and exit
-  --bound BOUND, -b BOUND
-                        Equivalence checking bound (default: 4)
-  --file1 FILE1, -f1 FILE1
-                        The first asm file
-  --file2 FILE2, -f2 FILE2
-                        The second asm file
-  --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
-                        SMT timeout in milliseconds (default: 0 -- no timeout)
-  --directByte, -db     Prompt that the asm files are in byte form instead of strings.
+    -h, --help            show this help message and exit
+    --bound BOUND, -b BOUND
+                            Equivalence checking bound (default: 4)
+    --file1 FILE1, -f1 FILE1
+                            The first asm file
+    --file2 FILE2, -f2 FILE2
+                            The second asm file
+    --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
+                            SMT timeout in milliseconds (default: 0 -- no timeout)
+    --directByte, -db     Prompt that the asm files are in byte form instead of strings.
+    --stackArray, -sa     Use independent array to model stack.
+    --cexPath CEXPATH, -cp CEXPATH
+                            The path for counterexample file (json format)
 ```
 
 ## AArch64 semantics reference
