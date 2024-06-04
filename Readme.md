@@ -92,10 +92,12 @@ which means that you can simply set the enviroment variable `PYTHONPATH` with th
                             The second asm file
     --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
                             SMT timeout in milliseconds (default: 0 -- no timeout)
-    --directByte, -db     Prompt that the asm files are in byte form instead of strings.
+    --directByte, -db     Prompt that the asm files are in byte form instead of strings (default off).
     --stackArray, -sa     Use independent array to model stack (default off).
     --cexPath CEXPATH, -cp CEXPATH
                             The path for counterexample file (json format)
+    --retReg RETREG, -rr RETREG
+                            The name of return register (default x0, example: -rr x1).
 ```
 
 ## AArch64 semantics reference

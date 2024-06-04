@@ -259,6 +259,35 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, False)
         self.engine.disableStackArray()
 
+    """User defined register test"""
+    def test_userReg_Eq1(self):
+        self.engine.setReturnRegisterName('x1')
+        asmFile1 = f"{self.inEqDir}/p7.s"
+        asmFile2 = f"{self.inEqDir}/p7_add1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_userReg_Eq2(self):
+        self.engine.setReturnRegisterName('x2')
+        asmFile1 = f"{self.inEqDir}/p23.s"
+        asmFile2 = f"{self.inEqDir}/p23_del1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_userReg_inEq1(self):
+        self.engine.setReturnRegisterName('x0')
+        asmFile1 = f"{self.inEqDir}/p7.s"
+        asmFile2 = f"{self.inEqDir}/p7_add1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+    
+    def test_userReg_inEq2(self):
+        self.engine.setReturnRegisterName('x0')
+        asmFile1 = f"{self.inEqDir}/p23.s"
+        asmFile2 = f"{self.inEqDir}/p23_del1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
 
 if __name__ == "__main__":
     unittest.main()

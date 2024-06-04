@@ -66,7 +66,7 @@ class symbolic_engine:
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
-        self.retReg = args.get('retReg', 'x0')
+        self.retRegName = 'x0'
         # utils
         self.byteCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
@@ -77,6 +77,22 @@ class symbolic_engine:
         # preCond
         self.preCond = []
         self.preCondCallBack = None
+        # post set args
+        self.setReturnRegisterName(args.get('retReg', 'x0'))
+
+    def setReturnRegisterName(self, regName):
+        retReg = self.getRegisterByName(regName)
+        if retReg:
+            self.logger.info(f"Set return register to {regName}.")
+            self.retRegName = regName
+        else:
+            self.logger.error(f"Invalid return register name: {regName}. Current return register: {self.retRegName}.")
+
+    def getRegisterByName(self, regName):
+        for reg in self.ctx.getAllRegisters():
+            if reg.getName() == regName:
+                return reg
+        return None
 
     def enableStackArray(self):
         self.logger.info(f"Enable stack array mode.")
@@ -322,13 +338,15 @@ class symbolic_engine:
         """ return value """
         # path condition
         pathCondition = self.ctx.getPathPredicate()
-        # register x0
-        x0_expr = self.ctx.getSymbolicRegister(self.ctx.registers.x0).getAst()
+        # get return Register
+        retReg = self.getRegisterByName(self.retRegName)
+        # get return register expression
+        retReg_expr = self.ctx.getSymbolicRegister(retReg).getAst()
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            return x0_expr, memoryAst, pathCondition 
+            return retReg_expr, memoryAst, pathCondition 
         # process written mem, (addrAst, valueAst) per byte
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
@@ -343,7 +361,7 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         
-        return x0_expr, memoryDict, pathCondition
+        return retReg_expr, memoryDict, pathCondition
 
     def regular_model(self, model):
         seed = dict()
