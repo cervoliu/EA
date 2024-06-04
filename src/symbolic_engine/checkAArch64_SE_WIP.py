@@ -20,6 +20,8 @@ STACK_MODEL_PREFIX = "stack#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
 DEF_STACK_MODEL_PREFIX = "defStack"
 
+retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method="clang"))
+
 def debug_print(mes: str, logger=None):
     if DEBUG:
         if logger:
@@ -32,9 +34,9 @@ def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
-        # add ret
-        retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=method))
-        rawBytes += retStatmentBytes
+        # # add ret
+        # retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method="clang"))
+        # rawBytes += retStatmentBytes
         # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
         return rawBytes
     else:
@@ -64,6 +66,7 @@ class symbolic_engine:
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
+        self.retReg = args.get('retReg', 'x0')
         # utils
         self.byteCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
@@ -142,6 +145,7 @@ class symbolic_engine:
                 with open(path, 'rb') as f:
                     byte = f.read()
             #endif
+            byte += retStatmentBytes
             self.byteCache[path] = byte
         self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
     
@@ -282,7 +286,7 @@ class symbolic_engine:
             self.addPreCond(self.preCondCallBack(self.ctx))
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
-        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition)."""\
+        """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
         
         def show_path(execute_path):
             debug_print("detailed paths:")

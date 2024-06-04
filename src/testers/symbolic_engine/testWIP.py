@@ -239,7 +239,7 @@ class TestSymbolicEngine(unittest.TestCase):
         self.engine.enableStackArray()
         asmFile1 = f"{self.stackDir}/ex1.s"
         asmFile2 = f"{self.stackDir}/ex1_eq.s"
-        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath)
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
         self.engine.disableStackArray()
 

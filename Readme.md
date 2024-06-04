@@ -93,7 +93,7 @@ which means that you can simply set the enviroment variable `PYTHONPATH` with th
     --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
                             SMT timeout in milliseconds (default: 0 -- no timeout)
     --directByte, -db     Prompt that the asm files are in byte form instead of strings.
-    --stackArray, -sa     Use independent array to model stack.
+    --stackArray, -sa     Use independent array to model stack (default off).
     --cexPath CEXPATH, -cp CEXPATH
                             The path for counterexample file (json format)
 ```
