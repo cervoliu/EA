@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 
 DEF_START_ADDRESS = 0x40000
-DEBUG = False
+DEBUG = True
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
@@ -346,6 +346,8 @@ class symbolic_engine:
 
             inst_str = instruction.getDisassembly()
             execute_path.append((pc, inst_str))
+
+            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
         # endwhile
 
         show_path(execute_path)
@@ -375,7 +377,26 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         
-        return (retReg_expr, memoryAst, pathCondition), get_path_hash(execute_path)
+        return (retReg_expr, memoryDict, pathCondition), get_path_hash(execute_path)
+
+    def regular_model(self, model):
+        seed = dict()
+        for k, v in list(model.items()):
+            # Get the symbolic variable assigned to the model
+            # Save the new input as seed.
+            try:
+                symVar = self.ctx.getSymbolicVariable(k)
+                if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE:
+                    # Register case
+                    seed.update({self.ctx.getRegister(symVar.getOrigin()): v.getValue()})
+                else:
+                    # Mem case
+                    seed.update({symVar.getAlias(): v.getValue()})
+                    pass
+            except TypeError as e:
+                seed.update({v.getVariable().getAlias(): v.getValue()})
+        # endfor
+        return seed
 
     def new_inputs(self, visitedBranches: set):
         """Look for another branching using current constraints found."""
@@ -474,7 +495,7 @@ class symbolic_engine:
                         # # endfor
                         # seed = regularSeed
                         if seed:
-                            debug_print("find a new seed:",seed)
+                            debug_print(f"find a new seed: {seed}")
                             debug_print("")
                             inputs.append(seed)
                     # =====
@@ -559,10 +580,10 @@ class symbolic_engine:
             debug_print("\n\n\n")
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
-        debug_print("generatedInput:", generatedInput)
-        debug_print("visited cond cnt:", execution_cnt)
-        debug_print("result =", result)
-        return result, execution_cnt
+        debug_print(f"generatedInput: {generatedInput}")
+        debug_print(f"visited cond cnt: {execution_cnt}")
+        debug_print(f"result = {result}")
+        return result
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
