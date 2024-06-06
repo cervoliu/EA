@@ -35,6 +35,13 @@ $ sudo make install
 
 Note: maybe simply run  `python setup.py build` and copy the built python stubs to your python enviroment root also do the job (reference `EA_Trition/fastbuild.sh`).
 
+Note2: note that the capstone version is 5.0.1. And maybe you should run
+
+```
+    $ ln -s /usr/lib/libcapstone.so.5 /usr/lib/x86_64-linux-gnu/libcapstone.so
+```
+
+to manually link capstone with the runtime library.
 
 Other platform are untested; you can try to use them, but YMMV.
 
@@ -76,16 +83,21 @@ which means that you can simply set the enviroment variable `PYTHONPATH` with th
 
 ```
     options:
-  -h, --help            show this help message and exit
-  --bound BOUND, -b BOUND
-                        Equivalence checking bound (default: 4)
-  --file1 FILE1, -f1 FILE1
-                        The first asm file
-  --file2 FILE2, -f2 FILE2
-                        The second asm file
-  --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
-                        SMT timeout in milliseconds (default: 0 -- no timeout)
-  --directByte, -db     Prompt that the asm files are in byte form instead of strings.
+    -h, --help            show this help message and exit
+    --bound BOUND, -b BOUND
+                            Equivalence checking bound (default: 4)
+    --file1 FILE1, -f1 FILE1
+                            The first asm file
+    --file2 FILE2, -f2 FILE2
+                            The second asm file
+    --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
+                            SMT timeout in milliseconds (default: 0 -- no timeout)
+    --directByte, -db     Prompt that the asm files are in byte form instead of strings (default off).
+    --stackArray, -sa     Use independent array to model stack (default off).
+    --cexPath CEXPATH, -cp CEXPATH
+                            The path for counterexample file (json format)
+    --retReg RETREG, -rr RETREG
+                            The name of return register (default x0, example: -rr x1).
 ```
 
 ## AArch64 semantics reference

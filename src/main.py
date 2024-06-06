@@ -7,12 +7,16 @@ parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence chec
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
 parser.add_argument('--file2', '-f2', type=str, required=True, help='The second asm file')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
-parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings.')
-
+parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
+parser.add_argument('--stackArray', '-sa', action='store_true', help='Use independent array to model stack. (default off)')
+parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexample file (json format)')
+parser.add_argument('--retReg', '-rr', type=str, help='The name of return register (default x0, example: -rr x1).')
 
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout, directByte=args.directByte)
-    engine.check2AsmEquivalence(args.file1, args.file2)
+    engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout, directByte=args.directByte, retReg=args.retReg)
+    if args.stackArray:
+        engine.enableStackArray()
+    engine.check2AsmEquivalence(args.file1, args.file2, cexPath=args.cexPath)
 
 # python main.py -f1 /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -f2 /home/arm64/Desktop/EA/data/benchmark/atomicOr/res.s
