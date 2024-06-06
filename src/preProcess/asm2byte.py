@@ -15,7 +15,6 @@ ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 # input: asm str ; output: asm str represent in byte
 def asmStr2Byte_keystone(asm: str, **kwarg) -> str:
     asm = strip_labels_and_comments(asm)
-    # print(asm)
     encoding, _ = ks.asm(asm)
     result = ""
     if encoding is None:
@@ -43,24 +42,24 @@ def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o", **
             byteStr = parseObjDump2AsmByte(objDumpStr).upper()
             return byteStr
         else:
-            print(llvmObjDumpProcess.stderr.decode())
+            debug_print(llvmObjDumpProcess.stderr.decode())
             sys.exit(-1)
     else:
         if clangProcess.stderr:
-            print(clangProcess.stderr.decode())
+            debug_print(clangProcess.stderr.decode())
         else:
-            print(clangProcess.stdout.decode())
+            debug_print(clangProcess.stdout.decode())
         sys.exit(-1)
 
 
 def asmStr2Byte(asm: str, method="clang") -> str:
-    # print(f"Using method {method} translating {asm}")
+    # debug_print(f"Using method {method} translating {asm}")
     if method == "clang":
         convert = asmStr2Byte_clang
     elif method == "keystone":
         convert = asmStr2Byte_keystone
     else:
-        print(f"Err: invalid method `{method}` for asmFile2Byte.")
+        debug_print(f"Err: invalid method `{method}` for asmFile2Byte.")
         return None
 
     return convert(asm)
@@ -68,11 +67,11 @@ def asmStr2Byte(asm: str, method="clang") -> str:
 
 def asmFile2Byte(path: str, method="clang", delim="") -> str:
     if not os.path.isfile(path):
-        print(f"ERROR: {path} is not a file.")
+        debug_print(f"ERROR: {path} is not a file.")
         sys.exit(1)
 
     if delim and method != "clang":
-        print(f"ERROR: {method} is not capable of delimeter.")
+        debug_print(f"ERROR: {method} is not capable of delimeter.")
         sys.exit(1)
 
     result = ""
@@ -87,7 +86,7 @@ def asmFile2Byte(path: str, method="clang", delim="") -> str:
         else:
             content = f.read()
             result = asmStr2Byte(content, method=method)
-        # print("!!!", result)
+        # debug_print("!!!", result)
         return result
 
 
@@ -101,12 +100,12 @@ if __name__ == '__main__':
 #     add x0, x0, x1
 #     ret
 # '''
-#     print(f"Origin Asm: {asmStr}")
-#     print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
+#     debug_print(f"Origin Asm: {asmStr}")
+#     debug_print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
 #     file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
-#     print(f"Test converting same str in file {file_path}")
-#     print(f"Convert to {asmFile2Byte(file_path, method=method)}")
+#     debug_print(f"Test converting same str in file {file_path}")
+#     debug_print(f"Convert to {asmFile2Byte(file_path, method=method)}")
     # tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
     tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/newCmds.s"
-    print(f"Test converting same str in file {tmp_path}")
-    print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")
+    debug_print(f"Test converting same str in file {tmp_path}")
+    debug_print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")

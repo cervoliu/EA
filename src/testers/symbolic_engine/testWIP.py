@@ -9,8 +9,6 @@ import sys
 PROJECT_DIR = '/home/q1w2e3r4/EA/EA'
 sys.path.append(f'{PROJECT_DIR}/src/symbolic_engine')
 from checkAArch64_SE_WIP import symbolic_engine
-# from src.config import config
-# from src.symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 
 
 class TestSymbolicEngine(unittest.TestCase):

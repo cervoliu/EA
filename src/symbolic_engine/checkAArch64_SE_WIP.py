@@ -39,7 +39,7 @@ def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
         # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
         return rawBytes
     else:
-        print(f"ERROR: `{path}` can not be coverted.")
+        debug_print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
 
 
@@ -425,8 +425,8 @@ class symbolic_engine:
                         # # endfor
                         # seed = regularSeed
                         if seed:
-                            print("find a new seed:",seed)
-                            print("")
+                            debug_print("find a new seed:",seed)
+                            debug_print("")
                             inputs.append(seed)
                     # =====
                     # else:
@@ -474,7 +474,7 @@ class symbolic_engine:
             del worklist[0]
 
             execution_cnt += 1
-            print(f"---------- Execution {execution_cnt} starts, seed = {seed} ----------")
+            debug_print(f"---------- Execution {execution_cnt} starts, seed = {seed} ----------")
             
             generatedInput += [dict(seed)]
             
@@ -486,18 +486,18 @@ class symbolic_engine:
 
             # Emulate
             retVal, path_hash = self.seed_emulate(entry)
-            print(f"---------- Execution {execution_cnt} ends ----------")
+            debug_print(f"---------- Execution {execution_cnt} ends ----------")
 
             if retVal is not None:
                 # check if this path has been visited
                 if path_hash in path_list:
                     idx = path_list.index(path_hash)
-                    print(f"This path has been visited. (i.e path {idx})")
-                    print("go to next execution directly\n\n\n")
+                    debug_print(f"This path has been visited. (i.e path {idx})")
+                    debug_print("go to next execution directly\n\n\n")
                     continue
                 else:
                     path_list.append(path_hash)
-                    print(f"**********  find a new path ({len(path_list)}th) - {path_hash} **********")
+                    debug_print(f"**********  find a new path ({len(path_list)}th) - {path_hash} **********")
                     result.append(retVal)
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
@@ -507,12 +507,12 @@ class symbolic_engine:
             newInputs = self.new_inputs(visitedBranches)
             for inputs in newInputs:
                 worklist += [dict(inputs)]
-            print("\n\n\n")
+            debug_print("\n\n\n")
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
-        print("generatedInput:", generatedInput)
-        print("visited cond cnt:", execution_cnt)
-        print("result =", result)
+        debug_print("generatedInput:", generatedInput)
+        debug_print("visited cond cnt:", execution_cnt)
+        debug_print("result =", result)
         return result, execution_cnt
 
     def checkResultEquivalence(self, result1, result2):
@@ -685,10 +685,10 @@ def checkEquivalence(path1, path2):
 
 
 if __name__ == "__main__":
-    # print("---- InEq Test. ----")
+    # debug_print("---- InEq Test. ----")
     engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
     # """InEq"""
-    # print("---- InEq Test. ----")
+    # debug_print("---- InEq Test. ----")
     # prefix = "/home/arm64/Desktop/EA/data/inEqTests"
     # # asmFile1 = f"{prefix}/p7.s"
     # # asmFile2 = f"{prefix}/p7_add1.s"
@@ -706,7 +706,7 @@ if __name__ == "__main__":
     # # asmFile2 = f"{prefix}/p25.s"
     # # engine.check2AsmEquivalence(asmFile1, asmFile2)
 
-    # print("---- Eq Test. ----")
+    # debug_print("---- Eq Test. ----")
     # """Eq"""
     # # p21
     # prefix = "/home/arm64/Desktop/EA/data/eqTests"
@@ -746,12 +746,13 @@ if __name__ == "__main__":
     # # asmFile2 = f"{prefix}/p23.s"
     # engine.check2AsmEquivalence(asmFile1, asmFile2)
 
-    print("---- Memory Test. ----")
+    debug_print("---- Memory Test. ----")
     engine.setBound(4)
 
     # """Mem Test"""
 
-    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+    # prefix = "/home/arm64/Desktop/EA/data/memoryTests"
+    prefix = "/home/q1w2e3r4/EA/EA/data/memoryTests"
     # def cb(ctx: TritonContext):
     #     # res: register value, path constriant
     #     x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
@@ -781,7 +782,7 @@ if __name__ == "__main__":
     # engine.check2AsmEquivalence(asmFile1, asmFile2)
     # engine.removePreCondCallback()
 
-    # print("---- Tmp Test. ----")
+    # debug_print("---- Tmp Test. ----")
     # """tmp Test"""
     # prefix = "/home/arm64/Desktop/EA/data/tmpTests"
     # # arraySum
