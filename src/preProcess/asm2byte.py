@@ -42,13 +42,13 @@ def asmStr2Byte_clang(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o", **
             byteStr = parseObjDump2AsmByte(objDumpStr).upper()
             return byteStr
         else:
-            debug_print(llvmObjDumpProcess.stderr.decode())
+            print(llvmObjDumpProcess.stderr.decode())
             sys.exit(-1)
     else:
         if clangProcess.stderr:
-            debug_print(clangProcess.stderr.decode())
+            print(clangProcess.stderr.decode())
         else:
-            debug_print(clangProcess.stdout.decode())
+            print(clangProcess.stdout.decode())
         sys.exit(-1)
 
 
@@ -59,7 +59,7 @@ def asmStr2Byte(asm: str, method="clang") -> str:
     elif method == "keystone":
         convert = asmStr2Byte_keystone
     else:
-        debug_print(f"Err: invalid method `{method}` for asmFile2Byte.")
+        print(f"Err: invalid method `{method}` for asmFile2Byte.")
         return None
 
     return convert(asm)
@@ -67,11 +67,11 @@ def asmStr2Byte(asm: str, method="clang") -> str:
 
 def asmFile2Byte(path: str, method="clang", delim="") -> str:
     if not os.path.isfile(path):
-        debug_print(f"ERROR: {path} is not a file.")
+        print(f"ERROR: {path} is not a file.")
         sys.exit(1)
 
     if delim and method != "clang":
-        debug_print(f"ERROR: {method} is not capable of delimeter.")
+        print(f"ERROR: {method} is not capable of delimeter.")
         sys.exit(1)
 
     result = ""
@@ -106,6 +106,6 @@ if __name__ == '__main__':
 #     debug_print(f"Test converting same str in file {file_path}")
 #     debug_print(f"Convert to {asmFile2Byte(file_path, method=method)}")
     # tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
-    tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/newCmds.s"
-    debug_print(f"Test converting same str in file {tmp_path}")
-    debug_print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")
+    tmp_path = "/home/q1w2e3r4/EA/EA/data/tmpTests/testAsm.s"
+    print(f"Test converting same str in file {tmp_path}")
+    print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")

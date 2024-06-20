@@ -301,6 +301,6 @@ if __name__ == "__main__":
     # unittest.main()
 
     suite = unittest.TestSuite()
-    suite.addTest(TestSymbolicEngine('test_atomicAddUint64_Eq1'))
+    suite.addTest(TestSymbolicEngine('test_memInEq2'))
     runner = unittest.TextTestRunner()
     runner.run(suite)

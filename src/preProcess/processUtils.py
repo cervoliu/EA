@@ -2,7 +2,7 @@
 # future -- maybe use disassemb?
 import re
 
-PRINT_DISASM = True
+PRINT_DISASM = False
 
 def toLittleEndian(byteStr: str) -> str:
     ret = ""
@@ -36,11 +36,11 @@ def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
         match = instruction_pattern.match(line)
         if match:
             instructions.append(match.group(1).replace(' ', ''))
-            # if PRINT_DISASM:
-            #     byte = toLittleEndian(match.group(1))
-            #     byte = '\\x' + '\\x'.join(byte[i:i+2] for i in range(0, len(byte), 2))
-            #     disassembly = re.sub(r'\s+', ' ', match.group(2)).strip()
-            #     print(f"(b'{byte}', '{disassembly}'),")
+            if PRINT_DISASM:
+                byte = toLittleEndian(match.group(1))
+                byte = '\\x' + '\\x'.join(byte[i:i+2] for i in range(0, len(byte), 2))
+                disassembly = re.sub(r'\s+', ' ', match.group(2)).strip()
+                print(f"(b'{byte}', '{disassembly}'),")
 
     # 拼接指令字节码
     bytecode = ''.join(instructions)
