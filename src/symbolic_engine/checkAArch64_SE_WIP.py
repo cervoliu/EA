@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 
 DEF_START_ADDRESS = 0x40000
-DEBUG = True
+DEBUG = False
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
@@ -519,6 +519,7 @@ class symbolic_engine:
         return inputs
 
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
+        start_time = time.perf_counter()
         execution_cnt = 0
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
@@ -581,9 +582,20 @@ class symbolic_engine:
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
         debug_print(f"generatedInput: {generatedInput}")
-        debug_print(f"visited cond cnt: {execution_cnt}")
+        debug_print(f"execution cnt: {execution_cnt}")
+        debug_print(f"path cnt: {len(path_list)}")
         debug_print(f"result = {result}")
-        return result
+        
+        # 记录path数以及执行时间，代码行数等信息，用于后续分析
+        debug_info = {}
+        end_time = time.perf_counter()
+        elapsed_time = end_time - start_time
+        debug_info['elapsed_time'] = elapsed_time
+        debug_info['path'] = path
+        debug_info['path_cnt'] = len(path_list)
+        debug_info['execution_cnt'] = execution_cnt
+        debug_info['lines'] = len(self.byteCache[path]) // 4
+        return result, debug_info
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
@@ -714,10 +726,10 @@ class symbolic_engine:
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
         self.logger.info(f"==== Concolic executing {path1} ====")
-        result_code1 = self.symbolicExecution(path1, pc)
+        result_code1, debug_info1 = self.symbolicExecution(path1, pc)
         self.clearAllMemRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
-        result_code2 = self.symbolicExecution(path2, pc)
+        result_code2, debug_info2 = self.symbolicExecution(path2, pc)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end - start))}."
@@ -726,7 +738,12 @@ class symbolic_engine:
             self.postProcess_cex(self.regular_model(model), path1, path2, entry=pc, outputPath=cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
-        return result, model
+        debug_info = {}
+        debug_info['path_cnt'] = debug_info1['path_cnt'] + debug_info2['path_cnt']
+        debug_info['execution_cnt'] = debug_info1['execution_cnt'] + debug_info2['execution_cnt']
+        debug_info['lines'] = debug_info1['lines'] + debug_info2['lines'] 
+        debug_info['elapsed_time'] = end - start
+        return result, model, debug_info
 
 
 def simbolicExecution(engine: symbolic_engine, path: str, pc=DEF_START_ADDRESS):
@@ -738,10 +755,10 @@ def checkEquivalence(path1, path2):
     engine = symbolic_engine()
     engine.check2AsmEquivalence(path1, path2)
     # print(f"==== Emulating {path1} ====")
-    # x0_code1 = simbolicExecution(engine, path1)
+    # x0_code1, debug_info = simbolicExecution(engine, path1)
     # # print(engine.ctx.liftToSMT(x0_code1[0]))
     # # print(f"==== Emulating {path2} ====")
-    # x0_code2 = simbolicExecution(engine, path2)
+    # x0_code2, debug_info = simbolicExecution(engine, path2)
     # engine.checkResultEquivalence(x0_code1, x0_code2)
     # print(engine.ctx.liftToSMT(x0_code2[0]))
     # constraint = (x0_code1[0].getAst() != x0_code2[0].getAst())
@@ -756,7 +773,6 @@ def checkEquivalence(path1, path2):
     #         print(f"Counterexample: {model}.")
     # # endif
     # print(f"Solving Time: {solvingTime}ms.")
-
 
 if __name__ == "__main__":
     # debug_print("---- InEq Test. ----")

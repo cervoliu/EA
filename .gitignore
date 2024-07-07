@@ -8,3 +8,4 @@ tmp*
 .idea
 .pytest_cache
 .vscode
+elapsed*.png
