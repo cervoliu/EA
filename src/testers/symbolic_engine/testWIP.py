@@ -9,9 +9,9 @@ import sys
 PROJECT_DIR = '/home/q1w2e3r4/EA/EA'
 sys.path.append(f'{PROJECT_DIR}/src/symbolic_engine')
 from checkAArch64_SE_WIP import symbolic_engine
-from drawutils import plot_scatter
+from testers.symbolic_engine.draw.drawutils import plot_scatter
 
-TESTWIP_DEBUG = True
+TESTWIP_DEBUG = False
 class TestSymbolicEngine(unittest.TestCase):
 
     """Testing Symbolic Engine."""

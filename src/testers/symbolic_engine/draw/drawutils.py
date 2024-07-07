@@ -1,6 +1,6 @@
 import matplotlib.pyplot as plt
 
-def plot_scatter(x, y, x_name="x", y_name="y"):
+def plot_scatter(x, y, x_name="x", y_name="y",bound=4):
     """
     绘制散点图的函数。
     
@@ -16,11 +16,11 @@ def plot_scatter(x, y, x_name="x", y_name="y"):
     # 创建散点图
     plt.figure(figsize=(8, 6))
     plt.scatter(x, y)
-    plt.title(f"{x_name} vs {y_name} (bound=8)")
+    plt.title(f"{x_name} vs {y_name} (bound={bound})")
     plt.xlabel(x_name)
     plt.ylabel(y_name)
     plt.grid(True)
-    plt.savefig(f"{x_name}_vs_{y_name}_bound8.png")
+    plt.savefig(f"{x_name}_vs_{y_name}_bound{bound}.png")
     
     # 展示图表
     plt.show()

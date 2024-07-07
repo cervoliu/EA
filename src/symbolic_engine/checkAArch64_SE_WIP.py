@@ -633,7 +633,7 @@ class symbolic_engine:
         def solve(constraint):
             global timeoutCnt
             debug_print(f"Solving: {constraint}", logger=self.logger)
-            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=1000) #self.solverTimeout)
+            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=20000) #self.solverTimeout)
             self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             if status == SOLVER_STATE.SAT:
                 if not model:
