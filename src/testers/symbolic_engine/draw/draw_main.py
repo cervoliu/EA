@@ -46,7 +46,8 @@ if __name__ == '__main__':
     lines = [item.get("lines") for item in time_data]
     execution_cnt = [item.get("execution_cnt") for item in time_data]
     elapsed_time = [item.get("elapsed_time") for item in time_data]
+    timeout = [item.get("timeout") for item in time_data]
     
-    plot_scatter(elapsed_time, path_cnt, "elapsed_time(s)", "path_cnt",bound=bound)
-    plot_scatter(elapsed_time, lines, "elapsed_time(s)", "lines",bound=bound)
-    plot_scatter(elapsed_time, execution_cnt, "elapsed_time(s)", "execution_cnt",bound=bound)
+    plot_scatter(elapsed_time, path_cnt, timeout, "elapsed_time(s)", "path_cnt",bound=bound)
+    plot_scatter(elapsed_time, lines, timeout, "elapsed_time(s)", "lines",bound=bound)
+    plot_scatter(elapsed_time, execution_cnt, timeout, "elapsed_time(s)", "execution_cnt",bound=bound)
