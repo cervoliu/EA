@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 
 DEF_START_ADDRESS = 0x40000
-DEBUG = False
+DEBUG = True
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
@@ -178,8 +178,23 @@ class symbolic_engine:
     def dumpCexToJson(self, cex, outputPath):
         with open(outputPath, 'w') as f:
             json.dump(cex, f, indent=2)
+    
+    def genTCFile(self, path_list: list, path_result: list, testcase_file: str):
+        n = len(path_list)
+        with open(testcase_file, 'w') as f:
+            for i in range(n):
+                f.write(f"Testcase #{i+1}:\n")
+                path = path_list[i]
+                result = path_result[i]
+                f.write(f"Path_Hash: {path}\n")
+                f.write(f"Execution path:\n")
+                for pc, instr in result['path']:
+                    f.write(f"{hex(pc)}\t\t\t{instr}\n")
+                f.write(f"Inputs: {result['inputs']}\n")
+                f.write(f"Outputs: {result['outputs']}\n")
+                f.write("\n\n")
 
-    def postProcess_cex(self, cex, path1, path2, outputPath, entry=DEF_START_ADDRESS):        
+    def postProcess_cex(self, cex, path1, path2, outputPath, entry=DEF_START_ADDRESS):       
         def exec_cex(path):
             self.clearAllMemRecord()
             self.ctx.reset()
@@ -270,6 +285,14 @@ class symbolic_engine:
                 debug_print(f"set register {k} to {hex(v)}")
         # endfor
 
+    def symbolize_all_regs(self):
+        for reg in self.ctx.getAllRegisters():
+            try:
+                self.ctx.symbolizeRegister(reg, reg.getName())
+            except TypeError as e:
+                # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
+                pass
+            # end try
 
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
@@ -290,27 +313,18 @@ class symbolic_engine:
         #     self.ctx.symbolizeMemory(MemoryAccess(address, CPUSIZE.BYTE))
         #     self.ctx.symbolizeMemory(MemoryAccess(address+1, CPUSIZE.BYTE))
 
-        def symbolize_all_regs():
-            for reg in self.ctx.getAllRegisters():
-                try:
-                    self.ctx.symbolizeRegister(reg, reg.getName())
-                except TypeError as e:
-                    # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
-                    pass
-                # end try
-
         """Seed registers and mems for taken branches."""
         self.seed_ctxt(seed)
 
         """Symbolize all registers."""
-        symbolize_all_regs()
+        self.symbolize_all_regs()
 
         # add preCond?
         if not self.preCond and self.preCondCallBack:
             self.addPreCond(self.preCondCallBack(self.ctx))
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
-        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition), path_hash."""
+        """Emulate one run, return (x0_expr, [(addr.ast, value.ast)], path_condition), execution_path."""
         def show_path(execute_path):
             debug_print("detailed paths:")
             for instruction in execute_path:
@@ -318,18 +332,6 @@ class symbolic_engine:
                 instr = instruction[1]
                 debug_print(f"{pc}\t\t\t{instr}")
             debug_print("")
-
-        def get_path_hash(execute_path):
-            # hash规则：every jump site + ret site
-            key_site = list()
-            for i in range(1,len(execute_path)):
-                pc1 = execute_path[i-1][0]
-                pc2 = execute_path[i][0]
-                if pc2 - pc1 != 4:
-                    key_site.append((pc1, pc2))
-            
-            key_site.append(execute_path[-1][0]) # add ret site too  
-            return hash(tuple(key_site))
 
         bound_record = dict()
         execute_path = []
@@ -339,7 +341,7 @@ class symbolic_engine:
             if bound_record[pc] > self.bound:
                 self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
                 show_path(execute_path)
-                return None, 0
+                return None, execute_path
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
@@ -363,7 +365,7 @@ class symbolic_engine:
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            return (retReg_expr, memoryAst, pathCondition),  get_path_hash(execute_path)
+            return (retReg_expr, memoryAst, pathCondition), execute_path
         # process written mem, (addrAst, valueAst) per byte
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
@@ -378,7 +380,7 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         
-        return (retReg_expr, memoryDict, pathCondition), get_path_hash(execute_path)
+        return (retReg_expr, memoryDict, pathCondition), execute_path
 
     def regular_model(self, model):
         seed = dict()
@@ -535,6 +537,7 @@ class symbolic_engine:
             self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
             self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
             self.seed_ctxt(seed=seed)
+            self.symbolize_all_regs()
             self.init_ctxt(path, start=entry)
             self.seed_emulate(entry)
         
@@ -561,33 +564,58 @@ class symbolic_engine:
         sim()
         readMem = collect_readAddr()
         writeMem = collect_writeAddr()
-        # regularize seed
-        regular_cex = dict()
-        default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
-        default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
-        for k, v in list(cex.items()):
+
+        # regularize inputs
+        regular_inputs = dict()
+        regular_outputs = dict()
+        default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        default_stack_value = seed.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        for k, v in list(seed.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
-                regular_cex[k] = v  # same
+                regular_inputs[k] = v  # same
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
-                regular_cex[k] = v  # same
+                regular_inputs[k] = v  # same
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
                 pass # ignore
             elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:   # register
-                regular_cex[REG_PREFFIX + k.getName()] = v
-            # endif
-        # endfor
-        for addr in readMem:
-            key = MEM_MODEL_PREFIX + hex(addr)[2:]
-            # Note: maybe buggy when add stack prefix? -- default to memory prefix
-            if key not in regular_cex:
-                debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
-                regular_cex[key] = default_mem_value
-        # endfor
-        self.dumpCexToJson(regular_cex, outputPath)
+                regular_inputs[REG_PREFFIX + k.getName()] = v
 
-    def symbolicExecution(self, path, entry=DEF_START_ADDRESS, testcase=None):
+        for addr in readMem:
+            addr = format(addr, '016x')
+            key = MEM_MODEL_PREFIX + addr
+            # Note: maybe buggy when add stack prefix? -- default to memory prefix
+            if key not in regular_inputs:
+                debug_print(f"Adding cex model: default read memory {addr} to {default_mem_value}\tKey: {key}")
+                regular_inputs[key] = default_mem_value
+        # endfor
+        simResult['inputs'] = regular_inputs
+
+        # regularize outputs
+        regular_outputs[REG_PREFFIX + 'x0'] = self.ctx.getConcreteRegisterValue(self.ctx.registers.x0)
+        for addr in writeMem:
+            addr = format(addr, '016x')
+            key = MEM_MODEL_PREFIX + addr
+            regular_outputs[key] = self.ctx.getConcreteMemoryValue(addr) # add all written mem
+        simResult['outputs'] = regular_outputs
+        
+        print("!!!",simResult)
+        return simResult
+
+    def symbolicExecution(self, path, entry=DEF_START_ADDRESS, testcase_file=None):
+        def get_path_hash(execute_path):
+            # hash规则：every jump site + ret site
+            key_site = list()
+            for i in range(1,len(execute_path)):
+                pc1 = execute_path[i-1][0]
+                pc2 = execute_path[i][0]
+                if pc2 - pc1 != 4:
+                    key_site.append((pc1, pc2))
+            
+            key_site.append(execute_path[-1][0]) # add ret site too  
+            return hash(tuple(key_site))
+        
         start_time = time.perf_counter()
         execution_cnt = 0
         """Found every seed so that every branch will be taken."""
@@ -626,7 +654,8 @@ class symbolic_engine:
             self.init_ctxt(path)
 
             # Emulate
-            retVal, path_hash = self.seed_emulate(entry)
+            retVal, execution_path = self.seed_emulate(entry)
+            path_hash = get_path_hash(execution_path)
             debug_print(f"---------- Execution {execution_cnt} ends ----------")
 
             if retVal is not None:
@@ -641,8 +670,10 @@ class symbolic_engine:
                     debug_print(f"**********  find a new path ({len(path_list)}th) - {path_hash} **********")
                     result.append(retVal)
 
-                    if testcase:
-                        path_result.append(self.getSimResult(path, entry))
+                    if testcase_file:
+                        res = self.getSimResult(path, seed)
+                        res['path'] = execution_path
+                        path_result.append(res)
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
                 # return result
@@ -669,8 +700,8 @@ class symbolic_engine:
         debug_info['execution_cnt'] = execution_cnt
         debug_info['lines'] = len(self.byteCache[path]) // 4
 
-        if testcase: # 为此asm生成对应的测试用例
-            self.postProcess_cex(self.regular_model(result[0]), path, path, testcase, entry=entry)
+        if testcase_file: # 为此asm生成对应的测试用例
+            self.genTCFile(path_list, path_result, testcase_file)
         return result, debug_info
 
     def checkResultEquivalence(self, result1, result2):

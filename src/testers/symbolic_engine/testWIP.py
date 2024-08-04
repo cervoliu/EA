@@ -7,8 +7,8 @@ import unittest
 import sys
 
 PROJECT_DIR = '/home/q1w2e3r4/EA/EA'
-sys.path.append(f'{PROJECT_DIR}/src/symbolic_engine')
-from checkAArch64_SE_WIP import symbolic_engine
+sys.path.append(f'{PROJECT_DIR}/src')
+from symbolic_engine.checkAArch64_SE_WIP import symbolic_engine
 from testers.symbolic_engine.draw.drawutils import plot_scatter
 
 TESTWIP_DEBUG = False
@@ -353,9 +353,9 @@ class TestSymbolicEngine(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    # unittest.main()
 
-    # suite = unittest.TestSuite()
-    # suite.addTest(TestSymbolicEngine('test_memInEq2'))
-    # runner = unittest.TextTestRunner()
-    # runner.run(suite)
+    suite = unittest.TestSuite()
+    suite.addTest(TestSymbolicEngine('test_memEq1'))
+    runner = unittest.TextTestRunner()
+    runner.run(suite)

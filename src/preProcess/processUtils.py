@@ -2,7 +2,7 @@
 # future -- maybe use disassemb?
 import re
 
-PRINT_DISASM = True
+PRINT_DISASM = False
 
 def toLittleEndian(byteStr: str) -> str:
     ret = ""
