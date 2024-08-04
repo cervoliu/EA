@@ -35,6 +35,12 @@ if __name__ == '__main__':
                 print(cnt)
             # print(f"Comparing {f1} and {f2}")
             equality, _, debug_info = engine.check2AsmEquivalence(f1, f2)
+            if debug_info['timeout']:
+                engine.checkMode = engine.CHECKMODE.PERBYTE
+                equality, _, debug_info = engine.check2AsmEquivalence(f1, f2)
+                debug_info['timeout'] = True
+                engine.checkMode = engine.CHECKMODE.WHOLEMEM
+
             if debug_info['elapsed_time'] > 5.0:
                 print(f"Too long Comparing {f1} and {f2} ———— {debug_info['elapsed_time']}s")
             time_data.append(debug_info)
