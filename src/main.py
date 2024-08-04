@@ -19,4 +19,5 @@ if __name__ == "__main__":
         engine.enableStackArray()
     engine.check2AsmEquivalence(args.file1, args.file2, cexPath=args.cexPath)
 
-# python main.py -f1 /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -f2 /home/arm64/Desktop/EA/data/benchmark/atomicOr/res.s
+# python main.py -f1 /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -f2 /home/arm64/Desktop/EA/data/benchmark/atomicOr/res.s -cp cp.txt
+# python main.py -f1 /home/q1w2e3r4/EA/EA/data/memoryTests/sumArray.s -f2 /home/q1w2e3r4/EA/EA/data/memoryTests/sumArray_inEq.s  -cp cp.txt

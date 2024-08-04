@@ -226,10 +226,11 @@ class symbolic_engine:
             # endif
         # endfor
         for addr in readMem:
-            key = MEM_MODEL_PREFIX + hex(addr)[2:]
+            addr = format(addr, '016x')
+            key = MEM_MODEL_PREFIX + addr
             # Note: maybe buggy when add stack prefix? -- default to memory prefix
             if key not in regular_cex:
-                debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
+                debug_print(f"Adding cex model: default read memory {addr} to {default_mem_value}\tKey: {key}")
                 regular_cex[key] = default_mem_value
         # endfor
         self.dumpCexToJson(regular_cex, outputPath)
@@ -518,7 +519,75 @@ class symbolic_engine:
 
         return inputs
 
-    def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
+    def getSimResult(self,path,seed,entry=DEF_START_ADDRESS):
+        # 目前考虑的内容:
+        # inputs: all regs, mem(heap + stack)
+        # output: x0, mem(heap + stack)
+        simResult = {}
+        def sim():
+            self.clearAllMemRecord()
+            self.ctx.reset()
+            self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+            self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+            self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+            if self.stackArray:
+                self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
+            self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+            self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+            self.seed_ctxt(seed=seed)
+            self.init_ctxt(path, start=entry)
+            self.seed_emulate(entry)
+        
+        def collect_readAddr():
+            readMem = set()
+            for memAccess in self.read_mem:
+                size = memAccess.getSize()
+                addr = memAccess.getAddress()
+                while size > 0:
+                    readMem.add(addr + size - 1)
+                    size -= 1
+            return readMem
+        
+        def collect_writeAddr():
+            writeMem = set()
+            for memAccess in self.write_mem:
+                size = memAccess.getSize()
+                addr = memAccess.getAddress()
+                while size > 0:
+                    writeMem.add(addr + size - 1)
+                    size -= 1
+            return writeMem
+        
+        sim()
+        readMem = collect_readAddr()
+        writeMem = collect_writeAddr()
+        # regularize seed
+        regular_cex = dict()
+        default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        for k, v in list(cex.items()):
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+                regular_cex[k] = v  # same
+            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
+                regular_cex[k] = v  # same
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
+                pass # ignore
+            else:   # register
+                regular_cex[REG_PREFFIX + k.getName()] = v
+            # endif
+        # endfor
+        for addr in readMem:
+            key = MEM_MODEL_PREFIX + hex(addr)[2:]
+            # Note: maybe buggy when add stack prefix? -- default to memory prefix
+            if key not in regular_cex:
+                debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
+                regular_cex[key] = default_mem_value
+        # endfor
+        self.dumpCexToJson(regular_cex, outputPath)
+
+    def symbolicExecution(self, path, entry=DEF_START_ADDRESS, testcase=None):
         start_time = time.perf_counter()
         execution_cnt = 0
         """Found every seed so that every branch will be taken."""
@@ -534,6 +603,7 @@ class symbolic_engine:
         # visited branches
         # up to now, we use hashvalue of path_hash to indicate the branch
         path_list = list()
+        path_result = list() # and use this to store the result of each path (for tc_gen)
         visitedBranches = set()
 
         # result
@@ -570,6 +640,9 @@ class symbolic_engine:
                     path_list.append(path_hash)
                     debug_print(f"**********  find a new path ({len(path_list)}th) - {path_hash} **********")
                     result.append(retVal)
+
+                    if testcase:
+                        path_result.append(self.getSimResult(path, entry))
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
                 # return result
@@ -595,6 +668,9 @@ class symbolic_engine:
         debug_info['path_cnt'] = len(path_list)
         debug_info['execution_cnt'] = execution_cnt
         debug_info['lines'] = len(self.byteCache[path]) // 4
+
+        if testcase: # 为此asm生成对应的测试用例
+            self.postProcess_cex(self.regular_model(result[0]), path, path, testcase, entry=entry)
         return result, debug_info
 
     def checkResultEquivalence(self, result1, result2):
@@ -743,7 +819,7 @@ class symbolic_engine:
         debug_info['execution_cnt'] = debug_info1['execution_cnt'] + debug_info2['execution_cnt']
         debug_info['lines'] = debug_info1['lines'] + debug_info2['lines'] 
         debug_info['elapsed_time'] = end - start
-        debug_info['timeout'] = timeoutCnt != 0
+        debug_info['timeout'] = timeoutCnt != 0   
         return result, model, debug_info
 
 
