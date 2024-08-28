@@ -16,7 +16,7 @@ logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
 
 DEF_START_ADDRESS = 0x40000
-DEBUG = True
+DEBUG = False
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
@@ -600,7 +600,6 @@ class symbolic_engine:
             regular_outputs[key] = self.ctx.getConcreteMemoryValue(addr) # add all written mem
         simResult['outputs'] = regular_outputs
         
-        print("!!!",simResult)
         return simResult
 
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS, testcase_file=None):
@@ -960,8 +959,8 @@ if __name__ == "__main__":
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.checkMode = engine.CHECKMODE.PERBYTE
     # arraySum
-    asmFile1 = f"{prefix}/addOne.s"
-    asmFile2 = f"{prefix}/addOne_1.s"
+    asmFile1 = f"{prefix}/sumArray.s"
+    asmFile2 = f"{prefix}/sumArray_inEq.s"
     # asmFile1 = "/home/q1w2e3r4/EA/EA//data/eqTests/csel.s"
     # asmFile2 = "/home/q1w2e3r4/EA/EA//data/eqTests/csel_b.s"
     assert (engine.check2AsmEquivalence(asmFile1, asmFile2))

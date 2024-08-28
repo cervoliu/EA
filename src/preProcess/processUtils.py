@@ -2,7 +2,7 @@
 # future -- maybe use disassemb?
 import re
 
-PRINT_DISASM = False
+PRINT_DISASM = True
 
 def toLittleEndian(byteStr: str) -> str:
     ret = ""
@@ -29,6 +29,7 @@ def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]+)\s+\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+((?:[0-9a-f]{2}\s+)+)\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+\w+.*$')
+    print("str: ", objDumpStr)
     instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+(.*)$', re.MULTILINE)
     # 提取指令字节码
     instructions = []
