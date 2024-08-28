@@ -100,6 +100,21 @@ which means that you can simply set the enviroment variable `PYTHONPATH` with th
                             The name of return register (default x0, example: -rr x1).
 ```
 
+## How to Generate testcases
+First, change the current directory to the root of the EA project. Then run
+
+```
+    $ ./gen.sh -f <ASM_FILE> -tc <OUTPUT_FILE> 
+```
+where <ASM_FILE> refers to the file on which you want to generate testcases, and <OUTPUT_FILE> is the location of genrated testcases, in json format by now.
+
+For example, try
+```
+./gen.sh -f /home/q1w2e3r4/EA/EA/data/memoryTests/sumArray.s -tc tc.txt
+```
+
+Note and Options are nearly the same as the Part "How to Check Equivalence".
+
 ## AArch64 semantics reference
 
 For AArch64 semantics, reference [this doc](docs/ISA_v82A_A64_xml_00bet3.2_OPT.pdf).
