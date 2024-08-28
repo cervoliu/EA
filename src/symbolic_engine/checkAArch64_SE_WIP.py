@@ -7,7 +7,7 @@ import sys
 
 # sys.path.append('/home/arm64/Desktop/EA/src/preProcess')
 sys.path.append('/home/q1w2e3r4/EA/EA/src/preProcess')
-from asm2byte import asmFile2Byte, asmStr2Byte
+from asm2byte import asmFile2Byte, asmStr2Byte, asmFile2Global
 import json
 
 _ctx = TritonContext(ARCH.AARCH64)
@@ -39,14 +39,21 @@ def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
     asmByteStr = asmFile2Byte(path=path, method=method)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
-        # # add ret
-        # retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method="clang"))
-        # rawBytes += retStatmentBytes
-        # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
         return rawBytes
     else:
         debug_print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
+
+""" 
+    load global vars from `path` 
+    It is granteed that this func is called after loadAsmFile (so we can directly dump the tmpObj)
+"""
+def loadAsmGlobal(path: str, start=DEF_START_ADDRESS,method="clang") -> list:
+    asm_global = asmFile2Global(path, method)
+    if asm_global:
+        return asm_global
+    else: 
+        return []
 
 
 class symbolic_engine:
@@ -75,6 +82,7 @@ class symbolic_engine:
         self.retRegName = 'x0'
         # utils
         self.byteCache = dict()
+        self.globalCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
         # mem record
@@ -163,13 +171,16 @@ class symbolic_engine:
         if not path in self.byteCache:
             if not directByte:
                 byte = loadAsmFile(path, start=start)
+                global_vars = loadAsmGlobal(path, start=start)
             else:
                 with open(path, 'rb') as f:
                     byte = f.read()
             #endif
             byte += retStatmentBytes
             self.byteCache[path] = byte
+            self.globalCache[path] = global_vars
         self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
+        #TODO: init global vars
     
     def init_ctxt(self, path, start=DEF_START_ADDRESS):
         """Setup memory and register values."""

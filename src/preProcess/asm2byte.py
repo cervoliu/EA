@@ -89,6 +89,22 @@ def asmFile2Byte(path: str, method="clang", delim="") -> str:
         # debug_print("!!!", result)
         return result
 
+def asmFile2Global(path: str, method="clang", tmpAsmPath="tmpAsm.s", tmpObjPath="tmpObj.o") -> list:
+    # 假定这个函数正好在asmFile2Byte之后调用, tmpObjPath文件创建且未被清理。
+    # run llvm objdump
+    if not path or method != "clang":
+        return None
+    
+    objDumpCmd = f"llvm-objdump-15 -d {tmpObjPath}"
+    llvmObjDumpProcess = subprocess.run(objDumpCmd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if llvmObjDumpProcess.returncode == 0:
+        # get result
+        objDumpStr = llvmObjDumpProcess.stdout.decode()
+        global_vars = parseObjDump2Global(objDumpStr)
+        return global_vars
+    else:
+        # unknown error, suppose to not have globals
+        return None    
 
 if __name__ == '__main__':
 #     method = "keystone"
