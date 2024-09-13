@@ -1,5 +1,5 @@
 from checkAArch64_SE_WIP import symbolic_engine
-
+import json
 
 #!/usr/bin/env python3
 # coding: utf-8
@@ -10,7 +10,7 @@ import os
 from triton import *
 
 
-class TestSymbolicEngine(unittest.TestCase):
+class TestCexDump(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 
@@ -23,9 +23,10 @@ class TestSymbolicEngine(unittest.TestCase):
         self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
         self.cexDumpPath1 = "/home/arm64/Desktop/EA/data/tmpTests/cex1.json"
         self.cexDumpPath2 = "/home/arm64/Desktop/EA/data/tmpTests/cex2.json"
+        self.cexDumpPath3 = "/home/arm64/Desktop/EA/data/tmpTests/cex3.json"
+        self.cexDumpPath4 = "/home/arm64/Desktop/EA/data/tmpTests/cex4.json"
 
     """InEq Tests"""
-
     def test_inEq1(self):
         asmFile1 = f"{self.inEqDir}/p7.s"
         asmFile2 = f"{self.inEqDir}/p7_add1.s"
@@ -42,5 +43,37 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, False)
         self.assertTrue(os.path.isfile(self.cexDumpPath2))
 
+
+    """Single file execution"""
+    def test_singleFile1(self):
+        asmFile1 = f"{self.memDir}/strlen.s"
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath3)
+        self.assertTrue(os.path.isfile(self.cexDumpPath3))
+
+    def test_singleFile2(self):
+        asmFile1 = f"{self.eqDir}/csel_b.s"
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+    
+    def test_multiPath(self):
+        asmFile1 = f"{self.eqDir}/csel_b.s"
+        self.engine.setCasePerPath(2)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 4)
+        self.engine.setCasePerPath(1)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestCexDump('test_singleFile1'))
+    # suite.addTest(TestCexDump('test_singleFile2'))
+    # unittest.TextTestRunner().run(suite)

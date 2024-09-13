@@ -1,8 +1,9 @@
+from typing import Set
 from triton import *
 from functools import reduce
 import logging
 import time
-import re
+import os
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte
 import json
@@ -67,6 +68,7 @@ class symbolic_engine:
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
         self.retRegName = 'x0'
+        self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         # utils
         self.byteCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
@@ -79,6 +81,10 @@ class symbolic_engine:
         self.preCondCallBack = None
         # post set args
         self.setReturnRegisterName(args.get('retReg', 'x0'))
+
+    def setCasePerPath(self, num: int):
+        self.logger.info(f"Set case per path to {num}.")
+        self.casePerPath = num
 
     def setReturnRegisterName(self, regName):
         retReg = self.getRegisterByName(regName)
@@ -154,6 +160,7 @@ class symbolic_engine:
         self.preCond.append(preCond)
         
     def loadProgram(self, path, start=DEF_START_ADDRESS, directByte=False):
+        assert os.path.isfile(path), f"{path} is not a asm program file paath"
         if not path in self.byteCache:
             if not directByte:
                 byte = loadAsmFile(path, start=start)
@@ -173,7 +180,7 @@ class symbolic_engine:
         with open(outputPath, 'w') as f:
             json.dump(cex, f, indent=2)
 
-    def postProcess_cex(self, cex, path1, path2, outputPath, entry=DEF_START_ADDRESS):        
+    def postProcess_cex(self, cex, path1, path2, entry=DEF_START_ADDRESS):
         def exec_cex(path):
             self.clearAllMemRecord()
             self.ctx.reset()
@@ -197,11 +204,13 @@ class symbolic_engine:
                     size -= 1
             return readMem
         
-        
+        self.symbolize_all_regs()
+        cex = self.regular_model(cex)
         exec_cex(path1)
         collect_readAddr()
-        exec_cex(path2)
-        collect_readAddr()
+        if path2:
+            exec_cex(path2)
+            collect_readAddr()
         # regularize seed
         regular_cex = dict()
         default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
@@ -226,7 +235,7 @@ class symbolic_engine:
                 debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
                 regular_cex[key] = default_mem_value
         # endfor
-        self.dumpCexToJson(regular_cex, outputPath)
+        return regular_cex
 
     def seed_ctxt(self, seed):
         """Seed registers and mems"""
@@ -259,10 +268,23 @@ class symbolic_engine:
             elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:
+                debug_print(f"set register {k} to {v}")
                 self.ctx.setConcreteRegisterValue(k, v)
-                debug_print(f"set register {k} to {hex(v)}")
+                # except TypeError:
+                #     self.ctx.setConcreteRegisterValue(self.ctx.getRegister(k), v.getValue())
+                    
         # endfor
 
+    def symbolize_all_regs(self):
+        blockNames = {"wsp"}
+        for reg in self.ctx.getAllRegisters():
+            try:
+                if reg.getName() not in blockNames:
+                    self.ctx.symbolizeRegister(reg, reg.getName())
+            except TypeError as e:
+                # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
+                pass
+            # end try
 
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
@@ -280,22 +302,13 @@ class symbolic_engine:
         # for address, value in list(seed.items()):
         #     self.ctx.setConcreteMemoryValue(address, value)
         #     self.ctx.symbolizeMemory(MemoryAccess(address, CPUSIZE.BYTE))
-        #     self.ctx.symbolizeMemory(MemoryAccess(address+1, CPUSIZE.BYTE))
-
-        def symbolize_all_regs():
-            for reg in self.ctx.getAllRegisters():
-                try:
-                    self.ctx.symbolizeRegister(reg, reg.getName())
-                except TypeError as e:
-                    # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
-                    pass
-                # end try
+        #     self.ctx.symbolizeMemory(MemoryAccess(address+1, CPUSIZE.BYTE)
 
         """Seed registers and mems for taken branches."""
         self.seed_ctxt(seed)
 
         """Symbolize all registers."""
-        symbolize_all_regs()
+        self.symbolize_all_regs()
 
         # add preCond?
         if not self.preCond and self.preCondCallBack:
@@ -339,9 +352,9 @@ class symbolic_engine:
         # path condition
         pathCondition = self.ctx.getPathPredicate()
         # get return Register
-        retReg = self.getRegisterByName(self.retRegName)
+        retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName))
         # get return register expression
-        retReg_expr = self.ctx.getSymbolicRegister(retReg).getAst()
+        retReg_expr = retReg.getAst() if retReg else None
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
@@ -378,11 +391,16 @@ class symbolic_engine:
                     seed.update({symVar.getAlias(): v.getValue()})
                     pass
             except TypeError as e:
-                seed.update({v.getVariable().getAlias(): v.getValue()})
+                debug_print(f"{e}\tk: {k}\tv: {v}")
+                # NOTE: this is not elegant, however, currently we dont know why variable is dead
+                if str(e).count("This symbolic variable is dead.") > 0:
+                    seed.update({self.ctx.getRegister(v.getVariable().getAlias()): v.getValue()})
+                else:
+                    seed.update({v.getVariable().getAlias(): v.getValue()})
         # endfor
         return seed
 
-    def new_inputs(self, visitedBranches: set):
+    def new_inputs(self, visitedBranches: Set[int]):
         """Look for another branching using current constraints found."""
         astCtxt = self.ctx.getAstContext()
 
@@ -395,16 +413,7 @@ class symbolic_engine:
         # We start with any input. T (Top)
         previousConstraints = astCtxt.equal(astCtxt.bvtrue(), astCtxt.bvtrue())
 
-        # auxilary fuc
-        def extractSinglePath(d):
-            return {k: v for k, v in d.items() if k != 'constraint' and k != 'isTaken'}
-        def extractPath(branches: list) -> list:
-            return [extractSinglePath(d) for d in branches]
-        def path2Immutable(path):
-            return tuple([tuple(d.items()) for d in path])
-
         # Go through the path constraints
-        pathRecord = []
         for pc in pco:
             # If there is a condition
             if pc.isMultipleBranches():
@@ -413,64 +422,16 @@ class symbolic_engine:
                 for branch in branches:
                     # Get the constraint of the branch which has been not taken
                     if branch['isTaken'] == False:
-                        # ==== find if has been visited
-                        # TODO: this is 2n * 2n, need to reduce to n * n
-                        # thisBranch = extractSinglePath(branch)
-                        # pathRecord.append(thisBranch)
-                        # immutable = path2Immutable(pathRecord)
-                        # if immutable in visitedBranches:
-                        #     pathRecord.pop()
-                        #     continue
-                        # else:
-                        #     pathRecord.pop()
-                        # ====
-                        # Ask for a model
-                        # constraint = astCtxt.land([previousConstraints, branch['constraint']])
-                        # constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.memConstraint + self.preCond )
-                        constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.preCond )
-                        debug_print(f"Asking seed constraint {constraint}...")
-                        models = self.ctx.getModel(constraint)
-                        debug_print(f"Done seed model solving... Model: {models}")
-                        # seed = dict()
-                        # for k, v in list(models.items()):
-                        #     # Get the symbolic variable assigned to the model
-                        #     # Save the new input as seed.
-                        #     symVar = self.ctx.getSymbolicVariable(k)
-                        #     if symVar.getType() == SYMBOLIC.REGISTER_VARIABLE: 
-                        #         # Register case
-                        #         seed.update({self.ctx.getRegister(symVar.getOrigin()): v.getValue()})
-                        #     else:
-                        #         # Mem case
-                        #         # Question: is it meaningless to symbolize the memvalue when index is arbitrary?
-                                
-                        #         pass
-                        #         # seed.update({symVar.getOrigin(): v.getValue()})
-                        seed = self.regular_model(models)
-                        # regular seed
-                        # regularSeed = dict()
-                        # for k, v in list(seed.items()):
-                        #     if isinstance(k, str) and k.startswith("mem"):
-                        #         # index = self.extractMemIndex(k)
-                        #         # addr = f"{self.addrPrefix}_{index}"
-                        #         # if addr in seed:
-                        #         #     addr_val = seed[addr]
-                        #         memAccess = self.read_mem[k]
-                        #         addr_val = memAccess.getAddress()
-                        #         regularSeed[(str(addr_val), memAccess.getSize())] = v
-                        #         # endif
-                        #     elif not isinstance(k, str):    
-                        #         regularSeed[k] = v
-                        # # endfor
-                        # seed = regularSeed
-                        if seed:
-                            inputs.append(seed)
-                    # =====
-                    # else:
-                    #     thisBranch = extractSinglePath(branch)
-                    #     pathRecord.append(thisBranch)
-                    #     immutable = path2Immutable(pathRecord)
-                    #     visitedBranches.add(immutable)
-                    # endif
+                        constraint = astCtxt.land([previousConstraints, branch['constraint']] + self.preCond)
+                        constraintHash = constraint.getHash()
+                        if constraintHash not in visitedBranches:
+                            visitedBranches.add(constraintHash)
+                            debug_print(f"Asking seed constraint {constraint}...")
+                            models = self.ctx.getModel(constraint)
+                            debug_print(f"Done seed model solving... Model: {models}")
+                            seed = self.regular_model(models)
+                            if seed:
+                                inputs.append(seed)
                 # endfor
                 
             # Update the previous constraints with true branch to keep a good path.
@@ -484,7 +445,21 @@ class symbolic_engine:
 
         return inputs
 
-    def symbolicExecution(self, path, entry=DEF_START_ADDRESS):
+    def generate_test_case(self, pathCondition, program_path):
+        models, status, solvingTime = self.ctx.getModels(pathCondition, limit=self.casePerPath, status=True, timeout=self.solverTimeout)
+        if status == SOLVER_STATE.SAT:
+            # res = []
+            # for m in models:
+            #     res.append(self.postProcess_cex(self.regular_model(m), program_path, None))
+            # return res
+            return list(map(lambda m: self.postProcess_cex(m, program_path, None), models))
+        elif status == SOLVER_STATE.TIMEOUT:
+            self.logger.warning(f"Timeout {solvingTime}s for test case generation.")
+        # endif
+        return []
+
+
+    def symbolicExecution(self, path, entry=DEF_START_ADDRESS, tc_path=None):
         """Found every seed so that every branch will be taken."""
         # self.ctx.reset()
         
@@ -499,6 +474,11 @@ class symbolic_engine:
         # result
         result = []
 
+        # test cases
+        testCases = []
+        pathConditions = []
+        pathHashes = set()
+
         while worklist:
             # Take the first seed
             seed = worklist[0]
@@ -512,7 +492,14 @@ class symbolic_engine:
             # Emulate
             retVal = self.seed_emulate(entry)
             if retVal is not None:
-                result.append(retVal)
+                _, _, pathCondition = retVal
+                pathHash = pathCondition.getHash()
+                if pathHash not in pathHashes:
+                    result.append(retVal)
+                    pathHashes.add(pathHash)
+                    if tc_path is not None:
+                        pathConditions.append(pathCondition)
+                    # testCases.extend(self.generate_test_case(pathCondition, path))
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
                 # return result
@@ -529,6 +516,11 @@ class symbolic_engine:
                     worklist += [dict(inputs)]
 
         debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
+        if tc_path is not None:
+            for pathCondition in pathConditions:
+                testCases.extend(self.generate_test_case(pathCondition, path))
+            self.logger.info(f"===== Dumping test cases to {tc_path}. Counts: {len(testCases)}. =====")
+            self.dumpCexToJson(testCases, tc_path)
 
         return result
 
@@ -667,7 +659,8 @@ class symbolic_engine:
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
         if cexPath and not result:
-            self.postProcess_cex(self.regular_model(model), path1, path2, entry=pc, outputPath=cexPath)
+            regular_cex = self.postProcess_cex(model, path1, path2, entry=pc)
+            self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
         return result, model

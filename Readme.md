@@ -67,6 +67,28 @@ or
 
 with memory involved.
 
+## How to Generate Test Cases
+
+First, change the current directory to the root of the EA project. Then run
+
+```
+    $ ./run_tc_gen.sh -f <ASM_FILE> -cp <CEX_FILE> 
+```
+
+For example, try
+
+```
+    $ ./run_tc_gen.sh -f data/eqTests/csel_b.s -cp cex.json -n 3
+```
+
+or
+
+```
+    $ ./run_tc_gen.sh -f data/memoryTests/sumArray.s -cp cex.json -n 1
+```
+
+with memory involved.
+
 ### Note
 
 The `run.sh` simply expands to
