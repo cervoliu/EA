@@ -6,7 +6,7 @@ import unittest
 from triton import *
 from checkAArch64_SE_WIP import symbolic_engine
 
-class TestSymbolicEngine(unittest.TestCase):
+class TestUserRetReg(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 

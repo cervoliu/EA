@@ -10,7 +10,7 @@ parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeou
 parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
 parser.add_argument('--stackArray', '-sa', action='store_true', help='Use independent array to model stack. (default off)')
 parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexample file (json format)')
-parser.add_argument('--retReg', '-rr', type=str, help='The name of return register (default x0, example: -rr x1).')
+parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1).')
 
 if __name__ == "__main__":
     args = parser.parse_args()

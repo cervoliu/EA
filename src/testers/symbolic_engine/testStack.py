@@ -9,7 +9,7 @@ import os
 from triton import *
 
 
-class TestSymbolicEngine(unittest.TestCase):
+class TestStack(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 
@@ -52,3 +52,6 @@ class TestSymbolicEngine(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestStack('test_nostack_inEq1'))
+    # unittest.TextTestRunner().run(suite)
