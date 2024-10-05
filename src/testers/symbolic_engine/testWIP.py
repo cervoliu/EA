@@ -290,7 +290,7 @@ class TestSymbolicEngine(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # unittest.main()
-    suite = unittest.TestSuite()
-    suite.addTest(TestSymbolicEngine('test_atomicCAS32_Eq1'))
-    unittest.TextTestRunner().run(suite)
+    unittest.main()
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestSymbolicEngine('test_atomicCAS32_Eq1'))
+    # unittest.TextTestRunner().run(suite)

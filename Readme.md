@@ -96,30 +96,64 @@ The `run.sh` simply expands to
 ```shell
 export PYTHONPATH="src/preProcess":$PYTHONPATH
 export PYTHONPATH="src/symbolic_engine":$PYTHONPATH
+export PYTHONPATH="src/specification":$PYTHONPATH
 python src/main.py $@
 ```
 
-which means that you can simply set the enviroment variable `PYTHONPATH` with the **absolute path** of `src/preProcess` and `src/symbolic_engine`, then you can run `main.py` everywhere.
+which means that you can simply set the enviroment variable `PYTHONPATH` with the **absolute path** of `src/preProcess`, `src/symbolic_engine` and `src/specification`, then you can run `main.py` everywhere.
 
-### Options
+## How to check equivalence/generate test cases with constraints
+
+With argument `-sp <spec file>`, we can run EA under certain precondition specified in `spec file`. For example, run 
 
 ```
-    options:
-    -h, --help            show this help message and exit
-    --bound BOUND, -b BOUND
-                            Equivalence checking bound (default: 4)
-    --file1 FILE1, -f1 FILE1
-                            The first asm file
-    --file2 FILE2, -f2 FILE2
-                            The second asm file
-    --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
-                            SMT timeout in milliseconds (default: 0 -- no timeout)
-    --directByte, -db     Prompt that the asm files are in byte form instead of strings (default off).
-    --stackArray, -sa     Use independent array to model stack (default off).
-    --cexPath CEXPATH, -cp CEXPATH
-                            The path for counterexample file (json format)
-    --retReg RETREG, -rr RETREG
-                            The name of return register (default x0, example: -rr x1).
+    $ ./run.sh -sa -f1 data/stackTests/ex1.s -f2 data/stackTests/ex1_ineq.s -sp data/stackTests/spec/nocross.spec
+```
+
+The constraint in `nocross.spec` expands to
+
+```
+(x0 <= -2 && x0 >= -0xfffffff) || (x0 >= 0 && x0 <= 0xfffffff)
+#NOTE: currently spec can only constraint whole x0, e.g., w0 <= 0xffff is equal to x0 <= 0xffff
+#NOTE2: use '#' to comment
+x0 == x0
+#NOTE3: we conjuct lines, i,e., the whole spec acts as "((x0 <= -2 && x0 >= -0xfffffff) || (x0 >= 0 && x0 <= 0xfffffff)) && (x0 == x0)"
+```
+
+The codes are inequal when w0 < -2 and w0 > 0, but remains equal for the rest of the input. For example, you can run
+
+```
+    $ ./run.sh -sa -f1 data/stackTests/ex1.s -f2 data/stackTests/ex1_ineq.s
+```
+to get a fair counterexample. Under the precondition specified in `nocross.spec` (which is `w0 <= -2 && w0 >= 0`), the two codes are equal.
+
+
+## Options
+
+```
+usage: main.py [-h] [--bound BOUND] --file1 FILE1 --file2 FILE2 [--smtTimeout SMTTIMEOUT] [--directByte] [--stackArray]
+               [--cexPath CEXPATH] [--specPath SPECPATH] [--retReg RETREG]
+
+Asm equivalence checker.
+
+options:
+  -h, --help            show this help message and exit
+  --bound BOUND, -b BOUND
+                        Equivalence checking bound (default: 4)
+  --file1 FILE1, -f1 FILE1
+                        The first asm file
+  --file2 FILE2, -f2 FILE2
+                        The second asm file
+  --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
+                        SMT timeout in milliseconds (default: 0 -- no timeout)
+  --directByte, -db     Prompt that the asm files are in byte form instead of strings. (default off)
+  --stackArray, -sa     Use independent array to model stack. (default off)
+  --cexPath CEXPATH, -cp CEXPATH
+                        The path for counterexample file (json format)
+  --specPath SPECPATH, -sp SPECPATH
+                        The path for specification file
+  --retReg RETREG, -rr RETREG
+                        The name of return register (default x0, example: -rr x1).
 ```
 
 ## AArch64 semantics reference

@@ -1,5 +1,6 @@
 from typing import Set
 from triton import *
+from transformer import parse_formula_file
 from functools import reduce
 import logging
 import time
@@ -78,9 +79,13 @@ class symbolic_engine:
         self.write_mem = set()
         # preCond
         self.preCond = []
-        self.preCondCallBack = None
+        self.preCondFile = ""
         # post set args
         self.setReturnRegisterName(args.get('retReg', 'x0'))
+
+    def setPreCondFile(self, path: str):
+        self.logger.info(f"Set precondition file path to {path}.")
+        self.preCondFile = path
 
     def setCasePerPath(self, num: int):
         self.logger.info(f"Set case per path to {num}.")
@@ -107,12 +112,6 @@ class symbolic_engine:
     def disableStackArray(self):
         self.logger.info(f"Disable stack array mode.")
         self.stackArray = False
-
-    def addPreCondCallback(self, function):
-        self.preCondCallBack = function
-    
-    def removePreCondCallback(self):
-        self.preCondCallBack = None
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -145,6 +144,9 @@ class symbolic_engine:
     def clearAllMemRecord(self):
         self.clearReadMemRecord()
         self.clearWrittenMemRecord()
+    
+    def clearPreCondFile(self):
+        self.setPreCondFile("")
 
     def setSolver(self, solver: SOLVER):
         self.ctx.setSolver(solver)
@@ -158,6 +160,10 @@ class symbolic_engine:
 
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
+    
+    def setPreCond(self):
+        if self.preCondFile:
+            self.preCond = parse_formula_file(self.preCondFile, self.ctx)
         
     def loadProgram(self, path, start=DEF_START_ADDRESS, directByte=False):
         assert os.path.isfile(path), f"{path} is not a asm program file paath"
@@ -311,8 +317,8 @@ class symbolic_engine:
         self.symbolize_all_regs()
 
         # add preCond?
-        if not self.preCond and self.preCondCallBack:
-            self.addPreCond(self.preCondCallBack(self.ctx))
+        if not self.preCond and self.preCondFile:
+            self.setPreCond()
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
         """Emulate one run, return (retRegAst, memoryAst, path_condition)."""

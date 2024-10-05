@@ -10,6 +10,7 @@ parser.add_argument('--num', '-n', type=int, default=1, help='Test cases per pat
 parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
 parser.add_argument('--stackArray', '-sa', action='store_true', help='Use independent array to model stack. (default off)')
 parser.add_argument('--cexPath', '-cp', type=str, required=True, help='The path for counterexample file (json format)')
+parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1).')
 
 if __name__ == "__main__":
@@ -19,6 +20,8 @@ if __name__ == "__main__":
                              casePerPath=args.num)
     if args.stackArray:
         engine.enableStackArray()
+    if args.specPath:
+        engine.setPreCondFile(args.specPath)
     engine.symbolicExecution(args.file, tc_path=args.cexPath)
 
 # python tc_gen.py -f /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -cp cex.json
