@@ -1,0 +1,8 @@
+ldp x8,x9,[x1]
+stp x8,x9,[x0]
+ldp x8,x9,[x1, #16]
+stp x8,x9,[x0, #16]
+ldp x8,x9,[x1, #32]
+stp x8,x9,[x0, #32]
+ldp x8,x9,[x1, #48]
+stp x8,x9,[x0, #48]

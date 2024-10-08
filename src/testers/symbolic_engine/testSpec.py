@@ -9,7 +9,7 @@ import os
 from triton import *
 
 
-class TestStack(unittest.TestCase):
+class TestSpec(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 
@@ -23,25 +23,34 @@ class TestStack(unittest.TestCase):
         self.stackDir = "/home/arm64/Desktop/EA/data/stackTests"
         self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cexStack.json"
         self.specPath = "/home/arm64/Desktop/EA/data/stackTests/spec/nocross.spec"
+        self.specDir = "/home/arm64/Desktop/EA/data/specTests"
 
-    """InEq Tests"""
-    def test_stack_inEq1(self):
+    def test_stack_inEq_wo_spec(self):
         self.engine.enableStackArray()
         asmFile1 = f"{self.stackDir}/ex1.s"
         asmFile2 = f"{self.stackDir}/ex1_ineq.s"
-        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath)
-        self.assertEqual(equality, False)
-        self.assertTrue(os.path.isfile(self.cexDumpPath))
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertFalse(equality)
         self.engine.disableStackArray()
 
-    def test_stack_inEq1(self):
+    def test_stack_eq_with_spec(self):
         self.engine.enableStackArray()
         self.engine.setPreCondFile(self.specPath)
         asmFile1 = f"{self.stackDir}/ex1.s"
         asmFile2 = f"{self.stackDir}/ex1_ineq.s"
-        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath)
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertTrue(equality)
-        self.assertTrue(os.path.isfile(self.cexDumpPath))
+        self.engine.disableStackArray()
+        self.engine.clearPreCondFile()
+
+    def test_nocross_spec(self):
+        self.engine.enableStackArray()
+        specPath = f"{self.specDir}/nocross.spec"
+        self.engine.setPreCondFile(specPath)
+        asmFile1 = f"{self.specDir}/nocross1.s"
+        asmFile2 = f"{self.specDir}/nocross2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertTrue(equality)
         self.engine.disableStackArray()
         self.engine.clearPreCondFile()
 

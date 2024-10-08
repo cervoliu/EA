@@ -464,6 +464,31 @@ class symbolic_engine:
         # endif
         return []
 
+    def generate_init_seed(self):
+        init_seed = list([{self.ctx.registers.x0: 0x50000}])
+        if not self.preCond and self.preCondFile:
+            self.symbolize_all_regs()
+            self.setPreCond()
+        if self.preCond:
+            ast = self.ctx.getAstContext()
+            dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]
+            constraint = constraint = ast.land(dummy + self.preCond)
+            debug_print(f"Asking precondition constraint {constraint}...")
+            model, status, _ = self.ctx.getModel(constraint, status=True)
+            debug_print(f"Done precondition init model solving... Model: {model}")
+            if status == SOLVER_STATE.SAT:
+                seed = self.regular_model(model)
+                # NOTE: maybe wrong if precond is unsat?
+                if seed:
+                    init_seed = [dict(seed)]
+            elif status == SOLVER_STATE.UNSAT:
+                self.logger.warning(f"The condition in {self.preCondFile} is unsat.")
+                return []
+            elif status == SOLVER_STATE.TIMEOUT:
+                self.logger.warning(f"Solving precondition in {self.preCondFile} timed out. Using default seed.")
+
+        return init_seed
+
 
     def symbolicExecution(self, path, entry=DEF_START_ADDRESS, tc_path=None):
         """Found every seed so that every branch will be taken."""
@@ -472,7 +497,7 @@ class symbolic_engine:
 
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
-        worklist = list([{self.ctx.registers.x0: 0x50000}])
+        worklist = self.generate_init_seed()
 
         # visited branches
         visitedBranches = set()
