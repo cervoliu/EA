@@ -5,11 +5,19 @@
     pip install keystone-engine
 ```
 
-2. Clang
+2. plt
+
+Plt is our specification parser.
+
+```
+    pip install plt
+```
+
+3. Clang
 
 Our assembler version now use [clang](https://clang.llvm.org/). We have tested our implementation with version llvm 15. Other versions are untested; you can try to use them, but YMMV.
 
-3. Triton
+4. Triton
 
 [Triton](https://github.com/GreenieQwQ/EA_Trition.git) relies on the following dependencies:
 
