@@ -235,7 +235,9 @@ class symbolic_engine:
             # endif
         # endfor
         for addr in readMem:
-            key = MEM_MODEL_PREFIX + hex(addr)[2:]
+            # count head 0
+            zero_cnt = 16 - len(hex(addr)[2:])
+            key = MEM_MODEL_PREFIX + ('0' * zero_cnt) + hex(addr)[2:]
             # Note: maybe buggy when add stack prefix? -- default to memory prefix
             if key not in regular_cex:
                 debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
@@ -458,6 +460,9 @@ class symbolic_engine:
             # for m in models:
             #     res.append(self.postProcess_cex(self.regular_model(m), program_path, None))
             # return res
+            debug_print(f"models of test case {pathCondition}: {models}")
+            if not models:
+                self.logger.warning("path condition is TRUE -- there is no other path, and therefore there is no `necessary` input for the only path")
             return list(map(lambda m: self.postProcess_cex(m, program_path, None), models))
         elif status == SOLVER_STATE.TIMEOUT:
             self.logger.warning(f"Timeout {solvingTime}s for test case generation.")
@@ -546,7 +551,7 @@ class symbolic_engine:
                     # note: not working for mem symbol
                     worklist += [dict(inputs)]
 
-        debug_print(f"===== Done symbolic execution. Visited Pathes: {visitedBranches}")
+        debug_print(f"===== Done symbolic execution. Visited Pathes: {pathConditions}")
         if tc_path is not None:
             for pathCondition in pathConditions:
                 testCases.extend(self.generate_test_case(pathCondition, path))
@@ -587,6 +592,8 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
         timeoutCnt = 0
+        unknownCnt = 0
+        oomCnt = 0
 
         def solve(constraint):
             debug_print(f"Solving: {constraint}", logger=self.logger)
@@ -603,7 +610,18 @@ class symbolic_engine:
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. Equivalence is therefore unsound.")
                 timeoutCnt += 1
-            return False, None
+            elif status == SOLVER_STATE.UNKNOWN:
+                self.logger.warning(f"Unknown for this solving task. Equivalence is therefore unsound.")
+                unknownCnt += 1
+            elif status == SOLVER_STATE.OUTOFMEM:
+                self.logger.warning(f"OOM for this solving task. Equivalence is therefore unsound.")
+                oomCnt += 1
+            elif status == SOLVER_STATE.UNSAT:
+                return False, None
+            else:
+                self.logger.error(f"Unknown solver status: {status}. Aborting...")
+                sys.exit(status)
+            
 
         for res1 in register1:
             for res2 in register2:
@@ -670,8 +688,8 @@ class symbolic_engine:
             self.logger.error(f"Error: Unknown mode {self.checkMode}.")
             raise ValueError(f"[CheckResultEquivalence] Wrong check mode {self.checkMode}")
         # endif
-        if timeoutCnt > 0:
-            self.logger.warning(f"Waring: equal result is unsound due to {timeoutCnt} timeout tasks.")
+        if (IMPROPER_CNT := timeoutCnt + oomCnt + unknownCnt)  > 0:
+            self.logger.warning(f"Waring: equal result is unsound due to {IMPROPER_CNT} unexpected tasks.")
         self.logger.info("RESULT: Equal.")   
         return True, None
 

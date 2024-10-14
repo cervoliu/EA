@@ -11,7 +11,7 @@ def toLittleEndian(byteStr: str) -> str:
             ret += byteStr[i + j: i + j + 2]
     return ret
 
-def strip_labels_and_comments(assembly_code, labels=False, comments=True):
+def strip_labels_and_comments(assembly_code: str, labels=False, comments=True):
     # Regular expression pattern to match labels and comments
     # pattern = r'^\s*([^\s:]+):|(?<!\S)//.*$'
     # pattern = r'^\s*([^\s:]+):|(?<!\S);.*$'
@@ -22,8 +22,17 @@ def strip_labels_and_comments(assembly_code, labels=False, comments=True):
     
     # Substituting labels and comments with empty string
     stripped_code = re.sub(pattern, '', assembly_code, flags=re.MULTILINE)
+
+    # For global params
+    lines = stripped_code.splitlines()
     
-    return stripped_code
+    # 过滤掉包含 '.global' 或 '.data' 的行
+    filtered_lines = [line for line in lines if not ('.globl' in line or '.data' in line)]
+    
+    # 将过滤后的行重新拼接为字符串
+    result_string = '\n'.join(filtered_lines)
+    
+    return result_string
 
 def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]+)\s+\w+.*$')
