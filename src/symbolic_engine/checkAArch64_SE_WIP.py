@@ -612,7 +612,7 @@ class symbolic_engine:
                 if not model:
                     self.logger.info("Any value can satisfy this constraint.")
                 else:
-                    self.logger.info(f"Counterexample: {model}.")
+                    self.logger.info(f"Sat model: {model}.")
                 # endif
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
