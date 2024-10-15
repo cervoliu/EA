@@ -160,12 +160,12 @@ class TestSymbolicEngine(unittest.TestCase):
     def test_addOne_Eq1(self):
         # 遍历数组顺序相反
         self.engine.setBound(4)
-        self.engine.checkMode = self.engine.CHECKMODE.PERBYTE
+        self.engine.setCheckMode(self.engine.CHECKMODE.PERBYTE) 
         asmFile1 = f"{self.memDir}/addOne.s"
         asmFile2 = f"{self.memDir}/addOne_1.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
-        self.engine.checkMode = self.engine.CHECKMODE.WHOLEMEM
+        self.engine.setCheckMode(self.engine.CHECKMODE.WHOLEMEM) 
 
     def test_addOne_Eq2(self):
         # fixed length
@@ -210,6 +210,7 @@ class TestSymbolicEngine(unittest.TestCase):
         self.assertEqual(equality, True)
 
     def test_atomicAddUint64_Eq1(self):
+        # self.engine.setCheckMode(self.engine.CHECKMODE.WHOLEMEM)
         asmFile1 = f"{self.benchmarkDir}/atomicAddUint64/atomicAddUint64.s"
         asmFile2 = f"{self.benchmarkDir}/atomicAddUint64/res.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
@@ -292,5 +293,6 @@ class TestSymbolicEngine(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
     # suite = unittest.TestSuite()
-    # suite.addTest(TestSymbolicEngine('test_atomicCAS32_Eq1'))
+    # suite.addTest(TestSymbolicEngine('test_atomicAddUint64_Eq1'))
+    # suite.addTest(TestSymbolicEngine('test_nostack_inEq1'))
     # unittest.TextTestRunner().run(suite)

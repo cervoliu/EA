@@ -12,12 +12,14 @@ parser.add_argument('--stackArray', '-sa', action='store_true', help='Use indepe
 parser.add_argument('--cexPath', '-cp', type=str, required=True, help='The path for counterexample file (json format)')
 parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1).')
+parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose logging mode. (default off)')
 
 if __name__ == "__main__":
     args = parser.parse_args()
     engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout,
                              directByte=args.directByte, retReg=args.retReg,
-                             casePerPath=args.num)
+                             casePerPath=args.num,
+                             verbose=not args.quiet)
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

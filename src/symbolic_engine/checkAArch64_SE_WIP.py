@@ -8,6 +8,7 @@ import os
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte
 import json
+from enum import Enum, auto
 
 _ctx = TritonContext(ARCH.AARCH64)
 
@@ -46,15 +47,15 @@ def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
         sys.exit(-1)
 
 class symbolic_engine:
-    class SOLVEMETHOD:
-        EMPTY = 0
-        MERGE_REG = 1
-        MERGE_MEM = 2
-        MERGE_EVERYTHING = 3
+    class SOLVEMETHOD(Enum):
+        EMPTY = auto()
+        MERGE_REG = auto()
+        MERGE_MEM = auto()
+        MERGE_EVERYTHING = auto()
     
-    class CHECKMODE:
-        WHOLEMEM = 0
-        PERBYTE = 1
+    class CHECKMODE(Enum):
+        WHOLEMEM = auto()
+        PERBYTE = auto()
 
     memPrefix = "mem"
     addrPrefix = "addr"
@@ -74,6 +75,7 @@ class symbolic_engine:
         self.byteCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
+        self.verbose = args.get('verbose', False)
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -98,6 +100,11 @@ class symbolic_engine:
             self.retRegName = regName
         else:
             self.logger.error(f"Invalid return register name: {regName}. Current return register: {self.retRegName}.")
+
+    def setCheckMode(self, checkMode: CHECKMODE):
+        assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not a engine.CHECKMODE"
+        self.checkMode = checkMode
+        self.logger.info(f"Set checkmode to {checkMode}.")
 
     def getRegisterByName(self, regName):
         for reg in self.ctx.getAllRegisters():
@@ -131,9 +138,10 @@ class symbolic_engine:
 
     def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
         # if memAccess.getLeaAst():
-        # if not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName() != ctx.registers.sp.getName():
-        debug_print(f"collect written memory {memAccess}")
-        self.write_mem.add(memAccess)
+        if not self.stackArray or \
+            (not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName() != ctx.registers.sp.getName()):
+            debug_print(f"collect written memory {memAccess}")
+            self.write_mem.add(memAccess)
 
     def clearReadMemRecord(self):
         self.read_mem.clear()
@@ -372,6 +380,7 @@ class symbolic_engine:
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
         memoryDict = dict()
+        debug_print(f"write mem: {self.write_mem}")
         for memAccess in self.write_mem:
             size = memAccess.getSize()
             addr = memAccess.getAddress()
@@ -381,7 +390,7 @@ class symbolic_engine:
                 valueAst = ast.select(memoryAst, accessAst)
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
-        
+        debug_print(f"memoryDict: {memoryDict}")
         return retReg_expr, memoryDict, pathCondition
 
     def regular_model(self, model):
@@ -585,27 +594,26 @@ class symbolic_engine:
         # endif
 
         self.logger.info("Checking register equivalence.")
-        # # res: register value, path constriant
-        # x0_originVar = self.ctx.getSymbolicVariable(self.ctx.registers.x0.getName())
-        # x0 = self.ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
-        # self.addPreCond(x0 >= DEF_START_ADDRESS + 0x10000)
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
+        # debug_print(f"Result 1: {result1}")
+        # debug_print(f"Result 2: {result2}")
+
         timeoutCnt = 0
         unknownCnt = 0
         oomCnt = 0
 
         def solve(constraint):
-            debug_print(f"Solving: {constraint}", logger=self.logger)
+            # debug_print(f"Solving: {constraint}", logger=self.logger)
             model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
-            self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
+            if self.verbose:
+                self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             if status == SOLVER_STATE.SAT:
                 if not model:
-                    self.logger.info("Any value can result in inequality.")
+                    self.logger.info("Any value can satisfy this constraint.")
                 else:
                     self.logger.info(f"Counterexample: {model}.")
                 # endif
-                self.logger.info("RESULT: Inequal.")
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. Equivalence is therefore unsound.")
@@ -633,7 +641,7 @@ class symbolic_engine:
                 # constraint = (not (pathCond1 and pathCond2)) or ()
                 res, model = solve(constraint)
                 if res:
-                    self.logger.info("Register Inequivalence.")
+                    self.logger.info("RESULT: Register Inequivalence.")
                     return False, model
             # endfor
         # endfor
@@ -647,7 +655,7 @@ class symbolic_engine:
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
                     res, model = solve(constraint)
                     if res:
-                        self.logger.info("Memory Inequivalence.")
+                        self.logger.info("RESULT: Memory Inequivalence.")
                         return False, model
                 # endfor
             # endfor
@@ -657,30 +665,44 @@ class symbolic_engine:
                 for res2 in result2:
                     _, memoryBytes1, pathCond1 = res1
                     _, memoryBytes2, pathCond2 = res2
-                    if self.solveMethod == self.SOLVEMETHOD.MERGE_MEM or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
-                        self.logger.info("Using merge strategy to check byte equivalence.")
-                        bytesConstraint = None
-                        for addr1, byte1 in memoryBytes1.items():
-                            for addr2, byte2 in memoryBytes2.items():
-                                onebyteConstraint = ast.land([addr1 == addr2, byte1 != byte2])
-                                bytesConstraint = onebyteConstraint if not bytesConstraint else ast.lor([bytesConstraint, onebyteConstraint])
-                        # endfor
-                        if bytesConstraint is not None:
-                            constraint = ast.land([pathCond1, pathCond2, bytesConstraint] + self.preCond)
-                            res, model = solve(constraint)
-                            if res:
-                                self.logger.info("Memory Inequivalence.")
-                                return False, model
-                    else:
-                        for addr1, byte1 in memoryBytes1.items():
-                            for addr2, byte2 in memoryBytes2.items():
-                                constraint = ast.land([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
+                    pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
+                    pathCross, pathCrossModel = solve(pathCrossConstraint)
+                    # First solve a total model
+                    if pathCross:
+                        if self.solveMethod == self.SOLVEMETHOD.MERGE_MEM or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
+                            self.logger.info("Using merge strategy to check byte equivalence.")
+                            bytesConstraint = None
+                            for addr1, byte1 in memoryBytes1.items():
+                                for addr2, byte2 in memoryBytes2.items():
+                                    onebyteConstraint = ast.land([addr1 == addr2, byte1 != byte2])
+                                    bytesConstraint = onebyteConstraint if not bytesConstraint else ast.lor([bytesConstraint, onebyteConstraint])
+                            # endfor
+                            if bytesConstraint is not None:
+                                constraint = ast.land([pathCond1, pathCond2, bytesConstraint] + self.preCond)
                                 res, model = solve(constraint)
                                 if res:
-                                    self.logger.info("Memory Inequivalence.")
+                                    self.logger.info("RESULT: Memory Inequivalence.")
                                     return False, model
+                        else:
+                            # Cross
+                            for addr1, byte1 in memoryBytes1.items():
+                                iscross = False
+                                for addr2, byte2 in memoryBytes2.items():
+                                    crossConstraint = ast.land([pathCond1, pathCond2, addr1 == addr2] + self.preCond)
+                                    canCross, _ = solve(crossConstraint)
+                                    if canCross:
+                                        iscross = True
+                                        constraint = ast.land([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
+                                        res, model = solve(constraint)
+                                        if res:
+                                            self.logger.info("RESULT: Memory Inequivalence.")
+                                            return False, model
+                                # endfor
+                                if not iscross:
+                                    # this means addr1 can not be reached by program2, which is an error
+                                    return False, pathCrossModel
                             # endfor
-                        # endfor
+                            # NOTE: need extra cross examination for addr2
                     # endif
                 # endfor
             # endfor

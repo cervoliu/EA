@@ -53,5 +53,5 @@ class TestStack(unittest.TestCase):
 if __name__ == "__main__":
     unittest.main()
     # suite = unittest.TestSuite()
-    # suite.addTest(TestStack('test_nostack_inEq1'))
+    # suite.addTest(TestStack('test_stack_Eq1'))
     # unittest.TextTestRunner().run(suite)

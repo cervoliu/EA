@@ -140,7 +140,7 @@ to get a fair counterexample. Under the precondition specified in `nocross.spec`
 
 ```
 usage: main.py [-h] [--bound BOUND] --file1 FILE1 --file2 FILE2 [--smtTimeout SMTTIMEOUT] [--directByte] [--stackArray]
-               [--cexPath CEXPATH] [--specPath SPECPATH] [--retReg RETREG]
+               [--perByte] [--quiet] [--cexPath CEXPATH] [--specPath SPECPATH] [--retReg RETREG]
 
 Asm equivalence checker.
 
@@ -156,6 +156,8 @@ options:
                         SMT timeout in milliseconds (default: 0 -- no timeout)
   --directByte, -db     Prompt that the asm files are in byte form instead of strings. (default off)
   --stackArray, -sa     Use independent array to model stack. (default off)
+  --perByte, -pb        Check equivalence per byte instead of whole array. (default off)
+  --quiet, -q           Disable verbose logging mode. (default off)
   --cexPath CEXPATH, -cp CEXPATH
                         The path for counterexample file (json format)
   --specPath SPECPATH, -sp SPECPATH
