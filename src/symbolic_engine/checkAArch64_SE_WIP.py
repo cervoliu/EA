@@ -196,7 +196,6 @@ class symbolic_engine:
 
     def postProcess_cex(self, cex, path1, path2, entry=DEF_START_ADDRESS):
         def exec_cex(path):
-            self.clearAllMemRecord()
             self.ctx.reset()
             self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
             self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
@@ -207,6 +206,7 @@ class symbolic_engine:
             self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
             self.seed_ctxt(seed=cex)
             self.init_ctxt(path, start=entry)
+            self.clearAllMemRecord()
             self.seed_emulate(entry)
         readMem = set()
         def collect_readAddr():
@@ -355,7 +355,9 @@ class symbolic_engine:
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
+            # print(f"Before executing {instruction}")
             self.ctx.processing(instruction)
+            # print(f"After executing {instruction}")
             pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
 
             inst_str = instruction.getDisassembly()

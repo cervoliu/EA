@@ -21,10 +21,12 @@ class TestCexDump(unittest.TestCase):
         self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
         self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
         self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
+        self.cexDir = "/home/arm64/Desktop/EA/data/cexTests"
         self.cexDumpPath1 = "/home/arm64/Desktop/EA/data/tmpTests/cex1.json"
         self.cexDumpPath2 = "/home/arm64/Desktop/EA/data/tmpTests/cex2.json"
         self.cexDumpPath3 = "/home/arm64/Desktop/EA/data/tmpTests/cex3.json"
         self.cexDumpPath4 = "/home/arm64/Desktop/EA/data/tmpTests/cex4.json"
+        self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cex.json"
 
     """InEq Tests"""
     def test_inEq1(self):
@@ -36,13 +38,23 @@ class TestCexDump(unittest.TestCase):
 
 
     """Mem Tests"""
+    def test_memInEq1(self):
+        asmFile1 = f"{self.cexDir}/cex1.s"
+        asmFile2 = f"{self.cexDir}/cex2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath)
+        self.assertEqual(equality, False)
+        self.assertTrue(os.path.isfile(self.cexDumpPath))
+        with open(self.cexDumpPath, 'r') as f:
+            cex = json.load(f)
+            mem = list(filter(lambda x: x.startswith("memory#"), cex))
+            self.assertEqual(len(mem), 25)
+
     def test_memInEq2(self):
         asmFile1 = f"{self.memDir}/strlen.s"
         asmFile2 = f"{self.memDir}/strlen_ident_inEq1.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2, cexPath=self.cexDumpPath2)
         self.assertEqual(equality, False)
         self.assertTrue(os.path.isfile(self.cexDumpPath2))
-
 
     """Single file execution"""
     def test_singleFile1(self):
@@ -72,8 +84,8 @@ class TestCexDump(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
-    # suite = unittest.TestSuite()
-    # suite.addTest(TestCexDump('test_singleFile1'))
+    # unittest.main()
+    suite = unittest.TestSuite()
+    suite.addTest(TestCexDump('test_memInEq1'))
     # suite.addTest(TestCexDump('test_singleFile2'))
-    # unittest.TextTestRunner().run(suite)
+    unittest.TextTestRunner().run(suite)
