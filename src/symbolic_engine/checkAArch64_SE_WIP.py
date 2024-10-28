@@ -606,10 +606,12 @@ class symbolic_engine:
         oomCnt = 0
 
         def solve(constraint):
+            nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
             model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
+            unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
             if status == SOLVER_STATE.SAT:
                 if not model:
                     self.logger.info("Any value can satisfy this constraint.")
@@ -618,14 +620,17 @@ class symbolic_engine:
                 # endif
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
-                self.logger.warning(f"Timeout for this solving task. Equivalence is therefore unsound.")
+                self.logger.warning(f"Timeout for this solving task. {unsound_msg}")
                 timeoutCnt += 1
+                return False, None
             elif status == SOLVER_STATE.UNKNOWN:
-                self.logger.warning(f"Unknown for this solving task. Equivalence is therefore unsound.")
+                self.logger.warning(f"Unknown for this solving task. {unsound_msg}")
                 unknownCnt += 1
+                return False, None
             elif status == SOLVER_STATE.OUTOFMEM:
-                self.logger.warning(f"OOM for this solving task. Equivalence is therefore unsound.")
+                self.logger.warning(f"OOM for this solving task. {unsound_msg}")
                 oomCnt += 1
+                return False, None
             elif status == SOLVER_STATE.UNSAT:
                 return False, None
             else:
