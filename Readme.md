@@ -17,7 +17,28 @@ Plt is our specification parser.
 
 Our assembler version now use [clang](https://clang.llvm.org/). We have tested our implementation with version llvm 15. Other versions are untested; you can try to use them, but YMMV.
 
-4. Triton
+4. Bitwuzla
+
+Our smt solver now default to [bitwuzla](https://github.com/bitwuzla/bitwuzla). We have tested our implementation with version 0.6.0. Other versions are untested; you can try to use them, but YMMV.
+
+To build Bitwuzla, run
+```
+$ https://github.com/bitwuzla/bitwuzla.git
+$ cd bitwuzla
+$ pip install meson
+$ python configure.py --shared
+$ cd build
+$ sudo ninja install
+$ sudo ldconfig
+```
+
+**Note:** Remember to record the output path of `bitwuzla/c/bitwuzla.h` and `libbitwuzla.so` when running `sudo ninja install` and add it to enviroment variable `BITWUZLA_INCLUDE_DIRS` and `BITWUZLA_LIBRARIES` for triton to build with bitwuzla. For instance,
+```
+export BITWUZLA_INCLUDE_DIRS="/usr/local/include"
+export BITWUZLA_LIBRARIES="/usr/local/lib64/libbitwuzla.so"
+```
+
+5. Triton
 
 [Triton](https://github.com/GreenieQwQ/EA_Trition.git) relies on the following dependencies:
 
@@ -26,7 +47,7 @@ Our assembler version now use [clang](https://clang.llvm.org/). We have tested o
 * libboost      (optional)   >= 1.68
 * libpython     (optional)   >= 3.6
 * libz3                      >= 4.8.12  https://github.com/Z3Prover/z3
-* libbitwuzla   (optional)   >= 0.2.x   https://github.com/bitwuzla/bitwuzla
+* libbitwuzla                >= 0.4.x   https://github.com/bitwuzla/bitwuzla
 * llvm                       >= 15
 ```
 
@@ -139,8 +160,9 @@ to get a fair counterexample. Under the precondition specified in `nocross.spec`
 ## Options
 
 ```
-usage: main.py [-h] [--bound BOUND] --file1 FILE1 --file2 FILE2 [--smtTimeout SMTTIMEOUT] [--directByte] [--stackArray]
-               [--perByte] [--quiet] [--cexPath CEXPATH] [--specPath SPECPATH] [--retReg RETREG]
+usage: main.py [-h] [--bound BOUND] --file1 FILE1 --file2 FILE2 [--solver {z3,bitwuzla}] [--smtTimeout SMTTIMEOUT]
+               [--directByte] [--stackArray] [--perByte] [--quiet] [--cexPath CEXPATH] [--specPath SPECPATH]
+               [--retReg RETREG]
 
 Asm equivalence checker.
 
@@ -152,6 +174,8 @@ options:
                         The first asm file
   --file2 FILE2, -f2 FILE2
                         The second asm file
+  --solver {z3,bitwuzla}, -s {z3,bitwuzla}
+                        The smt solver (z3/bitwuzla). Default bitwuzla.
   --smtTimeout SMTTIMEOUT, -st SMTTIMEOUT
                         SMT timeout in milliseconds (default: 0 -- no timeout)
   --directByte, -db     Prompt that the asm files are in byte form instead of strings. (default off)

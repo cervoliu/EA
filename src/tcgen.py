@@ -5,6 +5,7 @@ parser = argparse.ArgumentParser(description='Asm test case generator.')
 
 parser.add_argument('--bound', '-b', type=int, default=4, help='Loop unrolling bound (default: 4)')
 parser.add_argument('--file', '-f', type=str, required=True, help='The asm file for test case generation.')
+parser.add_argument('--solver', '-s', type=str, choices=['z3', 'bitwuzla'], default='bitwuzla', help='The smt solver (z3/bitwuzla). Default bitwuzla.')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--num', '-n', type=int, default=1, help='Test cases per path (default: 1)')
 parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
@@ -19,7 +20,8 @@ if __name__ == "__main__":
     engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout,
                              directByte=args.directByte, retReg=args.retReg,
                              casePerPath=args.num,
-                             verbose=not args.quiet)
+                             verbose=not args.quiet,
+                             solver=args.solver)
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

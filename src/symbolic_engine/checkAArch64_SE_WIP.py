@@ -71,11 +71,12 @@ class symbolic_engine:
         self.directByte = args.get('directByte', False)
         self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
+        self.solver = SOLVER.BITWUZLA
+        self.verbose = args.get('verbose', False)
         # utils
         self.byteCache = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
-        self.verbose = args.get('verbose', False)
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -84,6 +85,7 @@ class symbolic_engine:
         self.preCondFile = ""
         # post set args
         self.setReturnRegisterName(args.get('retReg', 'x0'))
+        self.setSolver(args.get('solver', 'bitwuzla'))
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -156,9 +158,18 @@ class symbolic_engine:
     def clearPreCondFile(self):
         self.setPreCondFile("")
 
-    def setSolver(self, solver: SOLVER):
-        self.ctx.setSolver(solver)
-    
+    def setSolver(self, solver: str):
+        if solver == 'z3':
+            self.logger.info("Set smt solver to Z3.")
+            self.solver = SOLVER.Z3
+        elif solver == 'bitwuzla':
+            self.logger.info("Set smt solver to BITWUZLA.")
+            self.solver = SOLVER.BITWUZLA
+        else:
+            self.logger.error(f"Invalid solver: {solver}. Default to Z3.")
+            self.solver = SOLVER.Z3
+        self.ctx.setSolver(self.solver)
+
     def getSolver(self):
         return self.ctx.getSolver()
     
@@ -197,6 +208,7 @@ class symbolic_engine:
     def postProcess_cex(self, cex, path1, path2, entry=DEF_START_ADDRESS):
         def exec_cex(path):
             self.ctx.reset()
+            self.ctx.setSolver(self.solver)
             self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
             self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
             self.ctx.setMode(MODE.MEMORY_ARRAY, True)
@@ -245,7 +257,12 @@ class symbolic_engine:
         for addr in readMem:
             # count head 0
             zero_cnt = 16 - len(hex(addr)[2:])
-            key = MEM_MODEL_PREFIX + ('0' * zero_cnt) + hex(addr)[2:]
+            if self.solver == SOLVER.Z3:
+                key = MEM_MODEL_PREFIX + ('0' * zero_cnt) + hex(addr)[2:]
+            elif self.solver == SOLVER.BITWUZLA:
+                key = MEM_MODEL_PREFIX + hex(addr)[2:]
+            else:
+                raise ValueError(f"Unexpected solver setting: {self.solver}")
             # Note: maybe buggy when add stack prefix? -- default to memory prefix
             if key not in regular_cex:
                 debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
@@ -305,6 +322,7 @@ class symbolic_engine:
     def symbolize_inputs(self, seed: dict):
         """Add symbols in memory/register for seed."""
         self.ctx.reset()
+        self.ctx.setSolver(self.solver)
         # self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
         self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
         self.ctx.setMode(MODE.MEMORY_ARRAY, True)
@@ -618,9 +636,11 @@ class symbolic_engine:
                 else:
                     self.logger.info(f"Sat model: {model}.")
                 # endif
+                # print(f"The Sat Smt is:\n{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint), assert_=True)}")
                 return True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. {unsound_msg}")
+                # print(f"The timeout Smt is:\n{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint), assert_=True)}")
                 timeoutCnt += 1
                 return False, None
             elif status == SOLVER_STATE.UNKNOWN:

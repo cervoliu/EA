@@ -6,6 +6,7 @@ parser = argparse.ArgumentParser(description='Asm equivalence checker.')
 parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
 parser.add_argument('--file2', '-f2', type=str, required=True, help='The second asm file')
+parser.add_argument('--solver', '-s', type=str, choices=['z3', 'bitwuzla'], default='bitwuzla', help='The smt solver (z3/bitwuzla). Default bitwuzla.')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
 parser.add_argument('--stackArray', '-sa', action='store_true', help='Use independent array to model stack. (default off)')
@@ -21,7 +22,8 @@ if __name__ == "__main__":
                              sto=args.smtTimeout,
                              directByte=args.directByte,
                              retReg=args.retReg,
-                             verbose=not args.quiet)
+                             verbose=not args.quiet,
+                             solver=args.solver)
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:
