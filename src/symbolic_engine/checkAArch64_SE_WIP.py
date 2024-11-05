@@ -80,6 +80,8 @@ class symbolic_engine:
         # mem record
         self.read_mem = set()
         self.write_mem = set()
+        # reg record
+        self.read_reg = set()
         # preCond
         self.preCond = []
         self.preCondFile = ""
@@ -154,7 +156,22 @@ class symbolic_engine:
     def clearAllMemRecord(self):
         self.clearReadMemRecord()
         self.clearWrittenMemRecord()
-    
+
+    def readRegCallback(self, ctx: TritonContext, reg):
+        """Collect every read mem"""
+        debug_print(f"collect read reg {reg}")
+        self.read_reg.add(ctx.getParentRegister(reg))
+
+    def clearReadRegRecord(self):
+        self.read_reg.clear()
+
+    def clearAllRegRecord(self):
+        self.clearReadRegRecord()
+
+    def clearAllRecord(self):
+        self.clearAllMemRecord()
+        self.clearAllRegRecord()
+
     def clearPreCondFile(self):
         self.setPreCondFile("")
 
@@ -210,6 +227,7 @@ class symbolic_engine:
             self.ctx.reset()
             self.ctx.setSolver(self.solver)
             self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+            self.ctx.addCallback(CALLBACK.GET_CONCRETE_REGISTER_VALUE, self.readRegCallback)
             self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
             self.ctx.setMode(MODE.MEMORY_ARRAY, True)
             if self.stackArray:
@@ -218,9 +236,10 @@ class symbolic_engine:
             self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
             self.seed_ctxt(seed=cex)
             self.init_ctxt(path, start=entry)
-            self.clearAllMemRecord()
+            self.clearAllRecord()
             self.seed_emulate(entry)
         readMem = set()
+        readReg = set()
         def collect_readAddr():
             for memAccess in self.read_mem:
                 size = memAccess.getSize()
@@ -229,18 +248,24 @@ class symbolic_engine:
                     readMem.add(addr + size - 1)
                     size -= 1
             return readMem
+        def collect_readReg():
+            nonlocal readReg
+            readReg = readReg.union(map(lambda r: r.getName(), self.read_reg))
+        def run_and_collect(path):
+            exec_cex(path)
+            collect_readAddr()
+            collect_readReg() 
         
         self.symbolize_all_regs()
         cex = self.regular_model(cex)
-        exec_cex(path1)
-        collect_readAddr()
+        run_and_collect(path1)
         if path2:
-            exec_cex(path2)
-            collect_readAddr()
+            run_and_collect(path2)
         # regularize seed
         regular_cex = dict()
         default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
         default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        # memory
         for k, v in list(cex.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
                 regular_cex[k] = v  # same
@@ -252,8 +277,14 @@ class symbolic_engine:
                 pass # ignore
             else:   # register
                 regular_cex[REG_PREFFIX + k.getName()] = v
+                readReg.discard(k.getName())
             # endif
         # endfor
+        # default register
+        readReg.discard("pc")  # we dont need pc
+        for reg_name in readReg:
+            regular_cex[REG_PREFFIX + reg_name] = 0
+        # regularize mem
         for addr in readMem:
             # count head 0
             zero_cnt = 16 - len(hex(addr)[2:])
@@ -366,7 +397,8 @@ class symbolic_engine:
             bound_record[pc] = bound_record.get(pc, 0) + 1
             if bound_record[pc] > self.bound:
                 self.logger.warning(f"address {pc} reaches bound {self.bound}")
-                # show_path(execute_path)
+                # if DEBUG:
+                #     show_path(execute_path)
                 return None
 
             # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
@@ -382,7 +414,8 @@ class symbolic_engine:
             execute_path.append((pc, inst_str))
         # endwhile
 
-        # show_path(execute_path)
+        # if DEBUG:
+        #     show_path(execute_path)
 
         """ return value """
         # path condition
@@ -743,13 +776,13 @@ class symbolic_engine:
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS, cexPath=None):
-        self.clearAllMemRecord()
+        self.clearAllRecord()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
         self.logger.info(f"==== Concolic executing {path1} ====")
         result_code1 = self.symbolicExecution(path1, pc)
-        self.clearAllMemRecord()
+        self.clearAllRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2, pc)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
