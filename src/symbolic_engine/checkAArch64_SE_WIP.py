@@ -245,7 +245,10 @@ class symbolic_engine:
                 size = memAccess.getSize()
                 addr = memAccess.getAddress()
                 while size > 0:
-                    readMem.add(addr + size - 1)
+                    # Note: in triton is uint64 automatiz rounded
+                    # in python, we have to do it ourselves
+                    byteAddr = (addr + size - 1) & 0xffffffffffffffff
+                    readMem.add(byteAddr)
                     size -= 1
             return readMem
         def collect_readReg():
@@ -405,9 +408,9 @@ class symbolic_engine:
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
-            # print(f"Before executing {instruction}")
+            debug_print(f"Before executing {instruction}")
             self.ctx.processing(instruction)
-            # print(f"After executing {instruction}")
+            debug_print(f"After executing {instruction}")
             pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
 
             inst_str = instruction.getDisassembly()

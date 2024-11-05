@@ -47,7 +47,7 @@ class TestCexDump(unittest.TestCase):
         with open(self.cexDumpPath, 'r') as f:
             cex = json.load(f)
             mem = list(filter(lambda x: x.startswith("memory#"), cex))
-            self.assertGreaterEqual(len(mem), 25)
+            self.assertGreaterEqual(len(mem), 24)
 
     def test_memInEq2(self):
         asmFile1 = f"{self.memDir}/strlen.s"
