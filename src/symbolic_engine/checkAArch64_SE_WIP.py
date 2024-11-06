@@ -197,7 +197,7 @@ class symbolic_engine:
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
     
-    def setPreCond(self):
+    def setPreCondByFile(self):
         if self.preCondFile:
             self.preCond = parse_formula_file(self.preCondFile, self.ctx)
         
@@ -380,7 +380,7 @@ class symbolic_engine:
 
         # add preCond?
         if not self.preCond and self.preCondFile:
-            self.setPreCond()
+            self.setPreCondByFile()
 
     def seed_emulate(self, pc=DEF_START_ADDRESS):
         """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
@@ -519,6 +519,11 @@ class symbolic_engine:
         return inputs
 
     def generate_test_case(self, pathCondition, program_path):
+        if not self.preCond and self.preCondFile:
+            self.setPreCondByFile()
+        if self.preCond:
+            ast = self.ctx.getAstContext()
+            pathCondition = ast.land([pathCondition] + self.preCond)
         models, status, solvingTime = self.ctx.getModels(pathCondition, limit=self.casePerPath, status=True, timeout=self.solverTimeout)
         if status == SOLVER_STATE.SAT:
             # res = []
@@ -538,7 +543,7 @@ class symbolic_engine:
         init_seed = list([{self.ctx.registers.x0: 0x50000}])
         if not self.preCond and self.preCondFile:
             self.symbolize_all_regs()
-            self.setPreCond()
+            self.setPreCondByFile()
         if self.preCond:
             ast = self.ctx.getAstContext()
             dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]

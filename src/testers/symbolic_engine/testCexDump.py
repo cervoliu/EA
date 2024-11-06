@@ -27,6 +27,7 @@ class TestCexDump(unittest.TestCase):
         self.cexDumpPath3 = "/home/arm64/Desktop/EA/data/tmpTests/cex3.json"
         self.cexDumpPath4 = "/home/arm64/Desktop/EA/data/tmpTests/cex4.json"
         self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cex.json"
+        self.specDir = "/home/arm64/Desktop/EA/data/specTests"
 
     """InEq Tests"""
     def test_inEq1(self):
@@ -82,10 +83,25 @@ class TestCexDump(unittest.TestCase):
             result = json.load(f)
             self.assertEqual(len(result), 2)
 
+    def test_case_generation_spec(self):
+        asmFile1 = f"{self.eqDir}/csel_b.s"
+        self.engine.setCasePerPath(2)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 4)
+        specPath = f"{self.specDir}/csel_b.spec"
+        self.engine.setPreCondFile(specPath)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 2)
 
 if __name__ == "__main__":
-    # unittest.main()
-    suite = unittest.TestSuite()
-    suite.addTest(TestCexDump('test_memInEq1'))
-    # suite.addTest(TestCexDump('test_singleFile2'))
-    unittest.TextTestRunner().run(suite)
+    unittest.main()
+    # suite = unittest.TestSuite()
+    # suite.addTest(TestCexDump('test_memInEq1'))
+    # # suite.addTest(TestCexDump('test_singleFile2'))
+    # unittest.TextTestRunner().run(suite)
