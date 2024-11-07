@@ -1,4 +1,4 @@
-from typing import Set
+from typing import Set, Tuple, Dict
 from triton import *
 from transformer import parse_formula_file
 from functools import reduce
@@ -6,7 +6,7 @@ import logging
 import time
 import os
 import sys
-from asm2byte import asmFile2Byte, asmStr2Byte
+from asm2byte import asmFile2Byte, asmStr2Byte, DEF_TEXT_ADDR
 import json
 from enum import Enum, auto
 
@@ -14,8 +14,9 @@ _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
-DEF_START_ADDRESS = 0x40000
 DEBUG = False
+
+DEF_ASM_METHOD="cross"
 
 REG_PREFFIX = "reg#"
 MEM_MODEL_PREFIX = "memory#x"
@@ -23,7 +24,7 @@ STACK_MODEL_PREFIX = "stack#x"
 DEF_MEM_MODEL_PREFIX = "defMem"
 DEF_STACK_MODEL_PREFIX = "defStack"
 
-retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method="clang"))
+retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=DEF_ASM_METHOD)[0])
 
 def debug_print(mes: str, logger=None):
     if DEBUG:
@@ -33,15 +34,11 @@ def debug_print(mes: str, logger=None):
             print(mes)
 
 """ assemble asm file from `path` to bytes"""
-def loadAsmFile(path: str, start=DEF_START_ADDRESS, method="clang") -> bytes:
-    asmByteStr = asmFile2Byte(path=path, method=method)
+def loadAsmFile(path: str, start=DEF_TEXT_ADDR, method=DEF_ASM_METHOD) -> Tuple[bytes, int]:
+    asmByteStr, entryAddr = asmFile2Byte(path=path, method=method, text=start)
     if asmByteStr:
         rawBytes = bytes.fromhex(asmByteStr)
-        # # add ret
-        # retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method="clang"))
-        # rawBytes += retStatmentBytes
-        # ctx.EA_setOnlyConcreteMemoryAreaValue(start, rawBytes, False)
-        return rawBytes
+        return rawBytes, entryAddr
     else:
         print(f"ERROR: `{path}` can not be coverted.")
         sys.exit(-1)
@@ -73,8 +70,10 @@ class symbolic_engine:
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
         self.verbose = args.get('verbose', False)
+        self.startAddr = args.get('text', DEF_TEXT_ADDR)
+        self.enrtyAddr = self.startAddr
         # utils
-        self.byteCache = dict()
+        self.byteCache: Dict[str, Tuple[bytes, int]] = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
         # mem record
@@ -201,28 +200,29 @@ class symbolic_engine:
         if self.preCondFile:
             self.preCond = parse_formula_file(self.preCondFile, self.ctx)
         
-    def loadProgram(self, path, start=DEF_START_ADDRESS, directByte=False):
+    def loadProgram(self, path, directByte=False):
         assert os.path.isfile(path), f"{path} is not a asm program file paath"
         if not path in self.byteCache:
             if not directByte:
-                byte = loadAsmFile(path, start=start)
+                byte, entryAddr = loadAsmFile(path, start=self.startAddr)
             else:
                 with open(path, 'rb') as f:
                     byte = f.read()
             #endif
             byte += retStatmentBytes
-            self.byteCache[path] = byte
-        self.ctx.EA_setOnlyConcreteMemoryAreaValue(start, self.byteCache[path], False)
+            self.byteCache[path] = byte, entryAddr
+        programBytes, self.enrtyAddr = self.byteCache[path]
+        self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.enrtyAddr, programBytes, False)
     
-    def init_ctxt(self, path, start=DEF_START_ADDRESS):
+    def init_ctxt(self, path):
         """Setup memory and register values."""
-        self.loadProgram(path, start=start, directByte=self.directByte)
+        self.loadProgram(path, directByte=self.directByte)
 
     def dumpCexToJson(self, cex, outputPath):
         with open(outputPath, 'w') as f:
             json.dump(cex, f, indent=2)
 
-    def postProcess_cex(self, cex, path1, path2, entry=DEF_START_ADDRESS):
+    def postProcess_cex(self, cex, path1, path2):
         def exec_cex(path):
             self.ctx.reset()
             self.ctx.setSolver(self.solver)
@@ -235,9 +235,9 @@ class symbolic_engine:
             self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
             self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
             self.seed_ctxt(seed=cex)
-            self.init_ctxt(path, start=entry)
+            self.init_ctxt(path)
             self.clearAllRecord()
-            self.seed_emulate(entry)
+            self.seed_emulate()
         readMem = set()
         readReg = set()
         def collect_readAddr():
@@ -382,7 +382,7 @@ class symbolic_engine:
         if not self.preCond and self.preCondFile:
             self.setPreCondByFile()
 
-    def seed_emulate(self, pc=DEF_START_ADDRESS):
+    def seed_emulate(self):
         """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
         
         def show_path(execute_path):
@@ -393,6 +393,7 @@ class symbolic_engine:
                 debug_print(f"{pc}\t\t\t{instr}")
             debug_print("")
 
+        pc = self.enrtyAddr
         bound_record = dict()
         execute_path = []
 
@@ -524,7 +525,9 @@ class symbolic_engine:
         if self.preCond:
             ast = self.ctx.getAstContext()
             pathCondition = ast.land([pathCondition] + self.preCond)
+        # print(f"in get models: {pathCondition}")
         models, status, solvingTime = self.ctx.getModels(pathCondition, limit=self.casePerPath, status=True, timeout=self.solverTimeout)
+        # print(f"out get models: {pathCondition}")
         if status == SOLVER_STATE.SAT:
             # res = []
             # for m in models:
@@ -565,11 +568,8 @@ class symbolic_engine:
         return init_seed
 
 
-    def symbolicExecution(self, path, entry=DEF_START_ADDRESS, tc_path=None):
+    def symbolicExecution(self, path, tc_path=None):
         """Found every seed so that every branch will be taken."""
-        # self.ctx.reset()
-        
-
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
         worklist = self.generate_init_seed()
@@ -596,7 +596,7 @@ class symbolic_engine:
             self.init_ctxt(path)
 
             # Emulate
-            retVal = self.seed_emulate(entry)
+            retVal = self.seed_emulate()
             if retVal is not None:
                 _, _, pathCondition = retVal
                 pathHash = pathCondition.getHash()
@@ -783,56 +783,26 @@ class symbolic_engine:
         self.logger.info("RESULT: Equal.")   
         return True, None
 
-    def check2AsmEquivalence(self, path1, path2, pc=DEF_START_ADDRESS, cexPath=None):
+    def check2AsmEquivalence(self, path1, path2, cexPath=None):
         self.clearAllRecord()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
         self.logger.info(f"==== Concolic executing {path1} ====")
-        result_code1 = self.symbolicExecution(path1, pc)
+        result_code1 = self.symbolicExecution(path1)
         self.clearAllRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
-        result_code2 = self.symbolicExecution(path2, pc)
+        result_code2 = self.symbolicExecution(path2)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
         if cexPath and not result:
-            regular_cex = self.postProcess_cex(model, path1, path2, entry=pc)
+            regular_cex = self.postProcess_cex(model, path1, path2)
             self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
         return result, model
-
-
-
-def simbolicExecution(engine: symbolic_engine, path: str, pc=DEF_START_ADDRESS):
-    return engine.symbolicExecution(path, pc)
-    
-
-def checkEquivalence(path1, path2):
-    # print(f"==== Comparing {path1} and {path2} ====")
-    engine = symbolic_engine()
-    engine.check2AsmEquivalence(path1, path2)
-    # print(f"==== Emulating {path1} ====")
-    # x0_code1 = simbolicExecution(engine, path1)
-    # # print(engine.ctx.liftToSMT(x0_code1[0]))
-    # # print(f"==== Emulating {path2} ====")
-    # x0_code2 = simbolicExecution(engine, path2)
-    # engine.checkResultEquivalence(x0_code1, x0_code2)
-    # print(engine.ctx.liftToSMT(x0_code2[0]))
-    # constraint = (x0_code1[0].getAst() != x0_code2[0].getAst())
-    # model, status, solvingTime = engine.ctx.getModel(constraint, status=True, timeout=0)
-    # if not status:
-    #     print("RESULT: Equal.")
-    # else:
-    #     print("RESULT: Inequal.")
-    #     if not model:
-    #         print("Any value can result in inequality.")
-    #     else:
-    #         print(f"Counterexample: {model}.")
-    # # endif
-    # print(f"Solving Time: {solvingTime}ms.")
 
 
 if __name__ == "__main__":

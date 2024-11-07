@@ -5,7 +5,19 @@
     pip install keystone-engine
 ```
 
-2. plt
+2. Clang (optional)
+
+Our assembler version can use [clang](https://clang.llvm.org/). We have tested our implementation with version llvm 15. Other versions are untested; you can try to use them, but YMMV.
+
+
+3. gcc-aarch64-linux-gnu
+
+```
+sudo apt install binutils-aarch64-linux-gnu
+sudo apt install gcc-aarch64-linux-gnu
+```
+
+4. plt
 
 Plt is our specification parser.
 
@@ -13,11 +25,7 @@ Plt is our specification parser.
     pip install plt
 ```
 
-3. Clang
-
-Our assembler version now use [clang](https://clang.llvm.org/). We have tested our implementation with version llvm 15. Other versions are untested; you can try to use them, but YMMV.
-
-4. Bitwuzla
+5. Bitwuzla
 
 Our smt solver now default to [bitwuzla](https://github.com/bitwuzla/bitwuzla). We have tested our implementation with version 0.6.0. Other versions are untested; you can try to use them, but YMMV.
 

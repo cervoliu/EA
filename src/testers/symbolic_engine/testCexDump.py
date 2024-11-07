@@ -28,6 +28,7 @@ class TestCexDump(unittest.TestCase):
         self.cexDumpPath4 = "/home/arm64/Desktop/EA/data/tmpTests/cex4.json"
         self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cex.json"
         self.specDir = "/home/arm64/Desktop/EA/data/specTests"
+        self.globalDir = "/home/arm64/Desktop/EA/data/globalTests"
 
     """InEq Tests"""
     def test_inEq1(self):
@@ -99,9 +100,35 @@ class TestCexDump(unittest.TestCase):
             result = json.load(f)
             self.assertEqual(len(result), 2)
 
+    def test_global_cex1(self):
+        asmFile1 = f"{self.globalDir}/global2.s"
+        self.engine.setCasePerPath(2)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 6)
+            for cex in result:
+                # data section 0x50000
+                globals = list(filter(lambda k: k.find("500") != -1, cex.keys())) 
+                self.assertGreater(len(globals), 1)
+
+    def test_global_cex2(self):
+        asmFile1 = f"{self.globalDir}/global3.s"
+        self.engine.setCasePerPath(2)
+        self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
+        self.assertTrue(os.path.isfile(self.cexDumpPath4))
+        with open(self.cexDumpPath4, 'r') as f:
+            result = json.load(f)
+            self.assertEqual(len(result), 6)
+            for cex in result:
+                # data section 0x50000
+                globals = list(filter(lambda k: k.find("500") != -1, cex.keys())) 
+                self.assertGreater(len(globals), 1)
+
 if __name__ == "__main__":
     unittest.main()
     # suite = unittest.TestSuite()
-    # suite.addTest(TestCexDump('test_memInEq1'))
+    # suite.addTest(TestCexDump('test_global_cex1'))
     # # suite.addTest(TestCexDump('test_singleFile2'))
     # unittest.TextTestRunner().run(suite)

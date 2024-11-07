@@ -1,6 +1,7 @@
 # just strip notes and labels
 # future -- maybe use disassemb?
 import re
+from typing import Tuple
 
 PRINT_DISASM = True
 
@@ -11,7 +12,7 @@ def toLittleEndian(byteStr: str) -> str:
             ret += byteStr[i + j: i + j + 2]
     return ret
 
-def strip_labels_and_comments(assembly_code: str, labels=False, comments=True):
+def preprocessText(assembly_code: str, labels=False, comments=True, globl=True, entry=False):
     # Regular expression pattern to match labels and comments
     # pattern = r'^\s*([^\s:]+):|(?<!\S)//.*$'
     # pattern = r'^\s*([^\s:]+):|(?<!\S);.*$'
@@ -22,19 +23,29 @@ def strip_labels_and_comments(assembly_code: str, labels=False, comments=True):
     
     # Substituting labels and comments with empty string
     stripped_code = re.sub(pattern, '', assembly_code, flags=re.MULTILINE)
+    # add .text and main:
+    if entry:
+        def find_and_add(text: str):
+            nonlocal stripped_code
+            if stripped_code.find(text) == -1:
+                stripped_code = f'{text}\n' + stripped_code
+        find_and_add('main:')
+        find_and_add('.globl main')
+        find_and_add('.text')
 
     # For global params
     lines = stripped_code.splitlines()
     
-    # 过滤掉包含 '.global' 或 '.data' 的行
-    filtered_lines = [line for line in lines if not ('.globl' in line or '.data' in line)]
+    # 过滤掉包含 '.globl' 或 '.data' 的行
+    if globl:
+        lines = [line for line in lines if not ('.globl' in line or '.data' in line)]
+
     
     # 将过滤后的行重新拼接为字符串
-    result_string = '\n'.join(filtered_lines)
-    
+    result_string = '\n'.join(lines)
     return result_string
 
-def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
+def parseLLVMObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f ]+)\s+\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+((?:[0-9a-f]{2}\s+)+)\w+.*$')
     # instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+\w+.*$')
@@ -56,6 +67,37 @@ def parseObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
     bytecode = ''.join(instructions)
     # 注意到llvm-objdump-15是解析为了大端字节序(而我们想要小端)，所以要调换下
     return toLittleEndian(bytecode)
+
+def parseProgramObjDump2AsmByte(objDumpStr: str) -> Tuple[str, int]:
+    # 定义用于匹配 main 标签地址和字节码的正则表达式
+    address_pattern = re.compile(r'^([0-9a-f]+)\s+<main>:', re.MULTILINE)
+    instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+(.*)$')
+    fini_section_pattern = re.compile(r'^Disassembly of section .fini:', re.MULTILINE)
+    # 提取 main 标签的地址
+    main_address_match = address_pattern.search(objDumpStr)
+    main_address = int(main_address_match.group(1), base=16) if main_address_match else None
+    # 初始化指令列表p
+    instructions = []
+    # 标记是否开始提取字节码
+    start_extracting = False
+    # 按行遍历代码
+    for line in objDumpStr.splitlines():
+        # 如果匹配到 main 标签，开始提取字节码
+        if address_pattern.match(line):
+            start_extracting = True
+            continue
+        # 如果匹配到 section .fini，停止提取
+        if fini_section_pattern.match(line):
+            break
+        # 如果已经开始提取字节码，匹配每行的字节码
+        if start_extracting:
+            instruction_match = instruction_pattern.match(line)
+            if instruction_match:
+                instructions.append(instruction_match.group(1))
+    # 拼接指令字节码
+    bytecode = ''.join(instructions)
+    # 注意到objdump是解析为了大端字节序(而我们想要小端)，所以要调换下
+    return toLittleEndian(bytecode), main_address
 
 if __name__ == "__main__":
     # Example AArch64 assembly code with labels and comments
@@ -124,7 +166,7 @@ Disassembly of section .text:
     ret
 '''
     print(f"Testing parsing obj (for clang method): {objDump}")
-    byteStr = parseObjDump2AsmByte(objDump)
+    byteStr = parseLLVMObjDump2AsmByte(objDump)
     print(f"Convert to {byteStr}")
     print(f"Directly invoking asmtoStr: {asmStr}")
     from asm2byte import asmStr2Byte

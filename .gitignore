@@ -4,4 +4,4 @@ tmpTest*
 tmp*
 cex.json
 settings.json
-log*.txt
+*.txt
