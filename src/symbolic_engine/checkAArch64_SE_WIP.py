@@ -244,12 +244,15 @@ class symbolic_engine:
             for memAccess in self.read_mem:
                 size = memAccess.getSize()
                 addr = memAccess.getAddress()
+                debug_print(f"memaccess: {memAccess}\tsize: {size}")
                 while size > 0:
                     # Note: in triton is uint64 automatiz rounded
                     # in python, we have to do it ourselves
                     byteAddr = (addr + size - 1) & 0xffffffffffffffff
                     readMem.add(byteAddr)
+                    debug_print(f"add byteAddr: {hex(byteAddr)}")
                     size -= 1
+                # debug_print(f"nowreadmem: {list(map(hex, readMem))}")
             return readMem
         def collect_readReg():
             nonlocal readReg

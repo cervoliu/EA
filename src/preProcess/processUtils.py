@@ -71,6 +71,7 @@ def parseLLVMObjDump2AsmByte(objDumpStr: str, printDisAsm=False):
 def parseProgramObjDump2AsmByte(objDumpStr: str) -> Tuple[str, int]:
     # 定义用于匹配 main 标签地址和字节码的正则表达式
     address_pattern = re.compile(r'^([0-9a-f]+)\s+<main>:', re.MULTILINE)
+    libc_csu_init_pattern = re.compile(r'^([0-9a-f]+)\s+<__libc_csu_init>:', re.MULTILINE)
     instruction_pattern = re.compile(r'^\s+[0-9a-f]+:\s+([0-9a-f]{8})\s+(.*)$')
     fini_section_pattern = re.compile(r'^Disassembly of section .fini:', re.MULTILINE)
     # 提取 main 标签的地址
@@ -87,7 +88,7 @@ def parseProgramObjDump2AsmByte(objDumpStr: str) -> Tuple[str, int]:
             start_extracting = True
             continue
         # 如果匹配到 section .fini，停止提取
-        if fini_section_pattern.match(line):
+        if fini_section_pattern.match(line) or libc_csu_init_pattern.match(line):
             break
         # 如果已经开始提取字节码，匹配每行的字节码
         if start_extracting:
