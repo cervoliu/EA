@@ -49,8 +49,8 @@ def asmStr2Byte_cross_complile(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpO
             # get result
             objDumpStr = objDumpProcess.stdout.decode()
             byteStr, entryAddr = parseProgramObjDump2AsmByte(objDumpStr)
-            # print(objDumpStr)
-            # print(f"parsed entry: {entryAddr}")
+            print(objDumpStr)
+            print(f"parsed entry: {entryAddr}")
             # print(f"byteStr: {byteStr}")
             # NOTE: EntryAddr != text addr for init codes in real program
             return byteStr.upper(), entryAddr

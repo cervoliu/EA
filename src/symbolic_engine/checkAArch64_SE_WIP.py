@@ -14,7 +14,7 @@ _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
-DEBUG = False
+DEBUG = True
 
 DEF_ASM_METHOD="cross"
 
