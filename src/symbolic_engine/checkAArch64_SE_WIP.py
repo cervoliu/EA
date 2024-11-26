@@ -265,7 +265,8 @@ class symbolic_engine:
         if path2:
             run_and_collect(path2)
         # regularize seed
-        regular_cex = dict()
+        rand_mem_flag = "rand_memory"
+        regular_cex = {"flag": {rand_mem_flag: True}}
         default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
         default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
         # memory
@@ -275,7 +276,8 @@ class symbolic_engine:
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
                 regular_cex[k] = v  # same
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-                pass # ignore
+                # exists memory model
+                regular_cex["flag"][rand_mem_flag] = False
             elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:   # register

@@ -5,3 +5,4 @@ tmp*
 cex.json
 settings.json
 *.txt
+*log*
