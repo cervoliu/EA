@@ -17,12 +17,12 @@ sudo apt install binutils-aarch64-linux-gnu
 sudo apt install gcc-aarch64-linux-gnu
 ```
 
-4. plt
+4. ply
 
-Plt is our specification parser.
+Ply is our specification parser.
 
 ```
-    pip install plt
+    pip install ply
 ```
 
 5. Bitwuzla
