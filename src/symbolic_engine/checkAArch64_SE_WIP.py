@@ -271,8 +271,12 @@ class symbolic_engine:
         default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
         # memory
         for k, v in list(cex.items()):
-            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
-                regular_cex[k] = v  # same
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):
+                real_addr = int(k[len(MEM_MODEL_PREFIX): ], base=16)
+                if real_addr in readMem:  # we filter unused mem
+                    regular_cex[k] = v  # same
+                else:
+                    debug_print(f"Cex generation: filtered unused mem: {k}: {v}")
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
                 regular_cex[k] = v  # same
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
