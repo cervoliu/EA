@@ -308,6 +308,9 @@ class symbolic_engine:
                 debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
                 regular_cex[key] = default_mem_value
         # endfor
+        # post process cex
+        regular_cex.pop(REG_PREFFIX + "xzr", None)
+        regular_cex.pop(REG_PREFFIX + "wzr", None)
         return regular_cex
 
     def seed_ctxt(self, seed):
