@@ -313,7 +313,7 @@ class symbolic_engine:
         regular_cex.pop(REG_PREFFIX + "wzr", None)
         return regular_cex
 
-    def seed_ctxt(self, seed):
+    def seed_ctxt(self, seed: dict):
         """Seed registers and mems"""
         debug_print(f"init seed... Seed: {seed}")
         # first set default value
@@ -324,6 +324,14 @@ class symbolic_engine:
         self.ctx.EA_setDefaultStackValue(default_stack_value)
         debug_print(f"setting the default stack value to {hex(default_stack_value)}")
 
+        # first set register
+        for k, v in list(seed.items()):
+            if isinstance(k, str):
+                pass
+            else:
+                debug_print(f"set register {k} to {v}")
+                self.ctx.setConcreteRegisterValue(k, v)
+
         for k, v in list(seed.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
                 k = k.replace(MEM_MODEL_PREFIX, "0x")
@@ -332,7 +340,7 @@ class symbolic_engine:
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
                 debug_print(f"setting the memory address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):  
-                k = k.replace(MEM_MODEL_PREFIX, "0x")
+                k = k.replace(STACK_MODEL_PREFIX, "0x")
                 address = int(k, 16)
                 value = v
                 memAccess = MemoryAccess(address, CPUSIZE.BYTE)
@@ -344,11 +352,12 @@ class symbolic_engine:
             elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:
-                debug_print(f"set register {k} to {v}")
-                self.ctx.setConcreteRegisterValue(k, v)
+                pass # register
+                # debug_print(f"set register {k} to {v}")
+                # self.ctx.setConcreteRegisterValue(k, v)
                 # except TypeError:
                 #     self.ctx.setConcreteRegisterValue(self.ctx.getRegister(k), v.getValue())
-                    
+            # endif        
         # endfor
 
     def symbolize_all_regs(self):
