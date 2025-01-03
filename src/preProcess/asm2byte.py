@@ -118,6 +118,23 @@ def asmFile2Byte(path: str, **kwargs) -> Tuple[str, int]:
         byte, entryAddr = asmStr2Byte(content, **kwargs)
         return byte, entryAddr
 
+def _bytes_to_debug_format(bytesStr: str, path: str):
+    with open(path, 'r') as f:
+        asm_instructions = [line.strip() for line in f.readlines()]
+    # 将字节码按4字节为单位分割
+    byte_chunks = [bytesStr[i:i+8] for i in range(0, len(bytesStr), 8)]
+    
+    # 按照字节块输出结果格式
+    instructions = []
+    for i, chunk in enumerate(byte_chunks):
+        byte_seq = ''.join(f"\\x{chunk[i:i+2]}" for i in range(0, len(chunk), 2))
+        instructions.append((byte_seq, asm_instructions[i]))  # 将指令部分置为空字符串 ""
+    
+    for instr in instructions:
+        print(f"(b\"{instr[0]}\", \'{instr[1]}\'),")
+
+    return instructions
+
 
 if __name__ == '__main__':
 #     method = "keystone"
@@ -137,4 +154,6 @@ if __name__ == '__main__':
     # tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
     tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/newCmds.s"
     print(f"Test converting same str in file {tmp_path}")
-    print(f"Convert to {asmFile2Byte(tmp_path, method='clang')}")
+    result = asmFile2Byte(tmp_path, method='clang')
+    print(f"Convert to {result}")
+    _bytes_to_debug_format(str(result[0]), tmp_path)
