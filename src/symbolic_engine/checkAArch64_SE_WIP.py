@@ -238,25 +238,28 @@ class symbolic_engine:
             self.init_ctxt(path)
             self.clearAllRecord()
             self.seed_emulate()
-        readMem = set()
+        usedMem = set()
         readReg = set()
-        def collect_readAddr():
-            for memAccess in self.read_mem:
-                size = memAccess.getSize()
-                addr = memAccess.getAddress()
-                while size > 0:
-                    # Note: in triton is uint64 automatiz rounded
-                    # in python, we have to do it ourselves
-                    byteAddr = (addr + size - 1) & 0xffffffffffffffff
-                    readMem.add(byteAddr)
-                    size -= 1
-            return readMem
+        def collect_usedAddr():
+            def collect_mem(mem):
+                for memAccess in mem:
+                    size = memAccess.getSize()
+                    addr = memAccess.getAddress()
+                    while size > 0:
+                        # Note: in triton is uint64 automatiz rounded
+                        # in python, we have to do it ourselves
+                        byteAddr = (addr + size - 1) & 0xffffffffffffffff
+                        usedMem.add(byteAddr)
+                        size -= 1
+            collect_mem(self.read_mem)
+            collect_mem(self.write_mem)
+            return usedMem
         def collect_readReg():
             nonlocal readReg
             readReg = readReg.union(map(lambda r: r.getName(), self.read_reg))
         def run_and_collect(path):
             exec_cex(path)
-            collect_readAddr()
+            collect_usedAddr()
             collect_readReg() 
         
         self.symbolize_all_regs()
@@ -273,7 +276,7 @@ class symbolic_engine:
         for k, v in list(cex.items()):
             if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):
                 real_addr = int(k[len(MEM_MODEL_PREFIX): ], base=16)
-                if real_addr in readMem:  # we filter unused mem
+                if real_addr in usedMem:  # we filter unused mem
                     regular_cex[k] = v  # same
                 else:
                     debug_print(f"Cex generation: filtered unused mem: {k}: {v}")
@@ -294,7 +297,7 @@ class symbolic_engine:
         for reg_name in readReg:
             regular_cex[REG_PREFFIX + reg_name] = 0
         # regularize mem
-        for addr in readMem:
+        for addr in usedMem:
             # count head 0
             zero_cnt = 16 - len(hex(addr)[2:])
             if self.solver == SOLVER.Z3:
