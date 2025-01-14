@@ -36,7 +36,7 @@ def asmStr2Byte_cross_complile(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpO
     textAddr = kwarg.get("text", DEF_TEXT_ADDR)
     dataAddr = kwarg.get("data", DEF_DATA_ADDR)
     bssAddr = kwarg.get("bss", DEF_BSS_ADDR)
-    cross_compile_cmd = f"aarch64-linux-gnu-gcc -march=armv8.1-a {tmpAsmPath} -o {tmpObjPath} " + \
+    cross_compile_cmd = f"aarch64-linux-gnu-gcc -march=armv8.2-a {tmpAsmPath} -o {tmpObjPath} " + \
                          f"-Ttext={hex(textAddr)} -Tdata={hex(dataAddr)} -Tbss={hex(bssAddr)}"
     # print(cross_compile_cmd)
     cross_compile_process = subprocess.run(cross_compile_cmd, shell=True,\
