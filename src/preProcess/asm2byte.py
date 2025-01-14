@@ -121,6 +121,7 @@ def asmFile2Byte(path: str, **kwargs) -> Tuple[str, int]:
 def _bytes_to_debug_format(bytesStr: str, path: str):
     with open(path, 'r') as f:
         asm_instructions = [line.strip() for line in f.readlines()]
+    asm_instructions = list(filter(lambda x: x.find(":") == -1, asm_instructions))
     # 将字节码按4字节为单位分割
     byte_chunks = [bytesStr[i:i+8] for i in range(0, len(bytesStr), 8)]
     
