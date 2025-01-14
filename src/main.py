@@ -14,7 +14,7 @@ parser.add_argument('--perByte', '-pb', action='store_true', help='Check equival
 parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose logging mode. (default off)')
 parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexample file (json format)')
 parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
-parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1).')
+parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
 
 if __name__ == "__main__":
     args = parser.parse_args()

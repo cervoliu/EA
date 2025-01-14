@@ -102,7 +102,9 @@ class symbolic_engine:
             self.logger.info(f"Set return register to {regName}.")
             self.retRegName = regName
         else:
-            self.logger.error(f"Invalid return register name: {regName}. Current return register: {self.retRegName}.")
+            self.logger.error(f"Invalid return register name: {regName}. " + 
+                              "Set return register to None (Do not do register equivalence check).")
+            self.retRegName = None
 
     def setCheckMode(self, checkMode: CHECKMODE):
         assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not a engine.CHECKMODE"
@@ -446,7 +448,7 @@ class symbolic_engine:
         # path condition
         pathCondition = self.ctx.getPathPredicate()
         # get return Register
-        retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName))
+        retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName)) if self.retRegName else None
         # get return register expression
         retReg_expr = retReg.getAst() if retReg else None
         # memory
@@ -660,27 +662,6 @@ class symbolic_engine:
             self.logger.warning("---- No execution result for file2. ----")
 
         ast = self.ctx.getAstContext()
-        if result1 and result2 and self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
-            self.logger.info("Using merge strategy to check register equivalence.")
-            # try merge
-            def mergeVal(v1, v2):
-                val1, mem1, pc1 = v1
-                val2, mem2, pc2 = v2
-                return  ast.ite(pc1, val1, val2), [], ast.lor([pc1, pc2])
-            # merge everything -> benifit proving, decrease cex finding
-            register1 = [reduce(mergeVal, result1)]
-            register2 = [reduce(mergeVal, result2)]
-        else:
-            register1 = result1
-            register2 = result2
-        # endif
-
-        self.logger.info("Checking register equivalence.")
-        self.logger.info(f"Path count of the first program: {len(result1)}")
-        self.logger.info(f"Path count of the second program: {len(result2)}")
-        # debug_print(f"Result 1: {result1}")
-        # debug_print(f"Result 2: {result2}")
-
         timeoutCnt = 0
         unknownCnt = 0
         oomCnt = 0
@@ -718,22 +699,45 @@ class symbolic_engine:
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
-            
 
-        for res1 in register1:
-            for res2 in register2:
-                res1Value, _, pathCond1 = res1
-                res2Value, _, pathCond2 = res2
-                # (preCond && path1 && path2) && (resV1 != resV2)
-                # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-                constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-                # constraint = (not (pathCond1 and pathCond2)) or ()
-                res, model = solve(constraint)
-                if res:
-                    self.logger.info("RESULT: Register Inequivalence.")
-                    return False, model
+        self.logger.info(f"Path count of the first program: {len(result1)}")
+        self.logger.info(f"Path count of the second program: {len(result2)}")
+
+        if self.retRegName != None:
+            self.logger.info("Checking register equivalence.")            
+            if result1 and result2 and self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
+                self.logger.info("Using merge strategy to check register equivalence.")
+                # try merge
+                def mergeVal(v1, v2):
+                    val1, mem1, pc1 = v1
+                    val2, mem2, pc2 = v2
+                    return  ast.ite(pc1, val1, val2), [], ast.lor([pc1, pc2])
+                # merge everything -> benifit proving, decrease cex finding
+                register1 = [reduce(mergeVal, result1)]
+                register2 = [reduce(mergeVal, result2)]
+            else:
+                register1 = result1
+                register2 = result2
+            # endif
+            # debug_print(f"Result 1: {result1}")
+            # debug_print(f"Result 2: {result2}")
+            for res1 in register1:
+                for res2 in register2:
+                    res1Value, _, pathCond1 = res1
+                    res2Value, _, pathCond2 = res2
+                    # (preCond && path1 && path2) && (resV1 != resV2)
+                    # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
+                    constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
+                    # constraint = (not (pathCond1 and pathCond2)) or ()
+                    res, model = solve(constraint)
+                    if res:
+                        self.logger.info("RESULT: Register Inequivalence.")
+                        return False, model
+                # endfor
             # endfor
-        # endfor
+        else:
+            self.logger.info("Skip register equivalence check since return register is set to None.")
+        
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
             self.logger.info("Checking whole memory equivalence.")
             for res1 in result1:
