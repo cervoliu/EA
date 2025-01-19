@@ -1,23 +1,103 @@
 ## TODO
 
-- [x] Regularize Initilization and dynamic symbolic execution(seed) -- for both reg and mem
-    - Since current Trition default everything to zero -- we need everything to be symbolic
+- [ ] class smtCache
+- [ ] Path Projection
+- [ ] Trivial Cache
+- [ ] Redundant Constraint Solving
+- [ ] Constraint Generalization
+- [ ] Constraint Model Recycling
 
-- [x] make sure BMC works appropriately when memory is envolved
+### class smtCache
 
-- [x] Symbolic Read memory 
-    - [x] Rewrite legacy register symbolizing technique to assignment form
-    - [x] Using array (with assignment) to keep every read memory symbolized
-        - [x] IMPORTANT: make sure the seed technique still works for array theory
-            - or just discard it and rewrite a static one
+- 方便进行AstNode的cache
 
-- [x] Collect every written memory and assert them equal
-    - [x] IMPORTANT: In BYTE form
-    - [x] Next: igore the address collection from stack (consider the info in memory access class?)
+- cache需要重写hash和equal（`__hash__`和`__eq__`）
 
-- [x] More Instruction support
+  - `EA_trition`项目`src/libtriton/ast/ast.cpp`第151行：
 
-- [x] keystone -> clang
-    - the keystone license is not appropriate for commercial, and is not as stable as clang
+    ```c++
+    bool AbstractNode::equalTo(const SharedAbstractNode& other) const {
+        return (this->evaluate() == other->evaluate()) &&
+            (this->getBitvectorSize() == other->getBitvectorSize()) &&
+            (this->getHash() == other->getHash()) &&
+            (this->getLevel() == other->getLevel());
+    }
+    
+    triton::uint512 AbstractNode::getHash(void) const {
+        return this->hash;
+    }
+    ```
 
-- [ ] more efficient path collecting algorithm
+  - 在`src/libtriton/bindings/python/objects/pyAstNode.cpp`中可以看到都提供了相应的python绑定 可以在前端直接调用
+
+  - 调用python前端AstNode的getHash和equalTo即可
+
+- 以及加一个属性hitTime来统计命中次数，missTime统计miss次数
+
+- 后续可以考虑用`@lrucache`等加速 但目前先不实现
+
+### path projection
+
+- 首先 在WIP里面加一个选项 usePathProjection
+  - 接着 在seed_emulate函数里，将最后返回的memory和reg AstNode调用self.ctx.simplify标准化
+    - 例：`memoryAst = self.ctx.simplify(memoryAst, solver=True)`
+    - 注：simplify必须要solver为Z3，所以调用simplify需要solver是z3，所以**需要对simplify封装**
+      - 对WIP加一个simplifyAstNode的函数
+      - 一个参数 类型是AstNode
+      - 两行 第一行检查WIP的`self.solver`是否是Z3，如果不是则`self.logger.warning`打印`f"Can not simplify astnode. Current solver is {self.SOLVER}.`；第二行调用simplify和return
+    - 此时 regAst就是对于reg的projection，memoryAst就是对于memory的projection
+  - 最后 在WIP的`checkResultEquivalence`中的reg check和mem check前
+    - 如果两个Path的effect调用equalTo相等 那么不需要调用check 直接可以continue
+
+### Trivial cache
+
+- 首先 在WIP里面加一个选项 useTrivialCache
+  - 然后 在WIP的属性中加一个smtCache类trivialCache作为cache，key为AstNode，value为solver返回的model/None（代表不可满足）
+  - 然后 在`checkResultEquivalence`的solve函数里面 头尾加上：
+    - 如果选项打开 则
+      - 在整个solve前，调用self.ctx.simplify标准化
+      - 查询cache是否有结果 有直接返回
+      - 如果没有命中 则在最后给cache增加元素
+
+### redundant cache
+
+- 首先 在WIP里面加一个选项 useRedundantCache
+  - 然后  在WIP的属性中加一个smtCache类redundantCache作为cache，key为AstNode，value为solver返回的model/None（代表不可满足）
+  - 然后 在`checkResultEquivalence`中的reg check和mem check中的循环内部调用solve前 首先检查`pre && p1 && p2`调用solve的结果注意 要把`pre && p1 && p2`调用self.ctx.simplify标准化
+    - 注意 调用solve前 需要检查redundantCache里是否有结果 有的话直接用
+    - 如果不可满足（value为None） 则直接continue
+
+### constraint Generalization
+
+- 首先 在WIP里面加一个选项 useConstraintGeneralization
+
+- 然后 稍微  有些麻烦 需要做到
+  - 可以利用`Z3_solver_get_unsat_core()` 得到unsat core，但是需要一个个地给z3塞入assumption
+    - 因此 需要在前端增加api：
+      - 目前solve是调用ctx的getModel，输入为单个constraint
+      - 需要增加api，getModelWithUnsatCore，输入为一个约束List（合取的子句），以及和getModel一样的status等参数
+        - 注：应该是在`src/libtriton/bindings/python/objects/pyTritonContext.cpp`添加
+    - 同理 后端需要增加
+      - getModelWithUnsatCore的具体实现（供前端用）将list里面的子句一个个地传给solver
+        - 注：应该层层传递 从上层的context调用到solver底层的getModelWithUnsatCore
+          - 因此，`src/libtriton/engines/solver/z3/z3Solver.cpp`需要增加相应实现函数
+      - 如果结果unsat，调用Z3_solver_get_unsat_core获得unsat core
+      - 将unsat core和check的结果一齐返回给调用者 其他check方案和getModel一致
+        - 注：由于多个返回值 参考原本getModel返回多个值的方式
+
+### Constraint Model Recycling
+
+- 首先 在WIP里面加一个选项 useModelRecyc
+- 然后 需要加一个modelCache属性，set类型
+  - 或者可以考虑复用Trivial cache里的smtCache
+- 接着 需要在`checkResultEquivalence`的solve函数中
+  - 在可满足的处理中，将model收集起来
+  - 在求解之前 将modelCache里面的model 代入尝试求解
+- 没有原生的“model 是否是某个公式的解”的api 需要自行编写
+- 需要看`z3_api.h`，是否有相关的api？
+- 如果没有，则走这条路线
+  - python model -> python ast constraint + 需要求的约束 -> solve
+    - 用assume把每个model的值确定 然后求解
+- 如果有 则走这条路线
+  - python (triton) model -> c triton model -> z3 model -> 调用api得到解
+- 新增辅助函数`check_model`，输入为ast和一个model，输出和get_model的返回一致
