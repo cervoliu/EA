@@ -1,7 +1,7 @@
 ## TODO
 
 - [x] class smtCache
-- [ ] Path Projection
+- [x] Path Projection
 - [ ] Trivial Cache
 - [ ] Redundant Constraint Solving
 - [ ] Constraint Generalization

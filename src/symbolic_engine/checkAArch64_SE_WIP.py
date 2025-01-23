@@ -66,6 +66,7 @@ class symbolic_engine:
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
+        self.pathProjection = args.get('pathProjection', False)
         self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
@@ -124,6 +125,14 @@ class symbolic_engine:
     def disableStackArray(self):
         self.logger.info(f"Disable stack array mode.")
         self.stackArray = False
+
+    def enablePathProjection(self):
+        self.logger.info(f"Enable path projection.")
+        self.pathProjection = True
+
+    def disablePathProjection(self):
+        self.logger.info(f"Disable path projection.")
+        self.pathProjection = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -405,6 +414,12 @@ class symbolic_engine:
         if not self.preCond and self.preCondFile:
             self.setPreCondByFile()
 
+    def simplifyAstNode(self, ast):
+        if self.solver != SOLVER.Z3:
+            self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
+            return ast
+        return self.ctx.simplify(ast, solver=True)
+
     def seed_emulate(self):
         """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
         
@@ -451,9 +466,15 @@ class symbolic_engine:
         retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName)) if self.retRegName else None
         # get return register expression
         retReg_expr = retReg.getAst() if retReg else None
+        # simplify return register expression
+        if self.pathProjection:
+            retReg_expr = self.simplifyAstNode(retReg_expr)
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
+        # simplify memory array
+        if self.pathProjection:
+            memoryAst = self.simplifyAstNode(memoryAst)
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
             return retReg_expr, memoryAst, pathCondition 
         # process written mem, (addrAst, valueAst) per byte
@@ -725,6 +746,8 @@ class symbolic_engine:
                 for res2 in register2:
                     res1Value, _, pathCond1 = res1
                     res2Value, _, pathCond2 = res2
+                    if res1Value.equalTo(res2Value):
+                        continue
                     # (preCond && path1 && path2) && (resV1 != resV2)
                     # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
                     constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
