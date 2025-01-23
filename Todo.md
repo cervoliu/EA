@@ -1,6 +1,6 @@
 ## TODO
 
-- [ ] class smtCache
+- [x] class smtCache
 - [ ] Path Projection
 - [ ] Trivial Cache
 - [ ] Redundant Constraint Solving
