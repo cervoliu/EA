@@ -16,6 +16,7 @@ parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexam
 parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
 parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
+parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
 
 if __name__ == "__main__":
     args = parser.parse_args()
@@ -25,7 +26,8 @@ if __name__ == "__main__":
                              retReg=args.retReg,
                              verbose=not args.quiet,
                              solver=args.solver,
-                             pathProjection=args.pathProjection)
+                             pathProjection=args.pathProjection,
+                             useTrivialCache=args.trivialCache)
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

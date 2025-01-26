@@ -1,4 +1,4 @@
-from SmtCache import SmtCache
+from smtCache import SmtCache
 
 #!/usr/bin/env python3
 # coding: utf-8
@@ -25,7 +25,9 @@ class TestSmtCache(unittest.TestCase):
         e = self.ctx.simplify(c, solver=True)
         self.cache.put(c, "original")
         self.cache.put(d, "simplified")
-        self.assertEqual(self.cache.get(e), "simplified")
+        flag, val = self.cache.get(e)
+        self.assertTrue(flag)
+        self.assertEqual(val, "simplified")
         self.assertFalse(self.cache.put(d, "result"))
 
 if __name__ == "__main__":

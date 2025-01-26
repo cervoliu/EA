@@ -2,7 +2,7 @@
 
 - [x] class smtCache
 - [x] Path Projection
-- [ ] Trivial Cache
+- [x] Trivial Cache
 - [ ] Redundant Constraint Solving
 - [ ] Constraint Generalization
 - [ ] Constraint Model Recycling

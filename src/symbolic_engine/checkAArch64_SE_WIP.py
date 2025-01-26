@@ -2,6 +2,7 @@ from typing import Set, Tuple, Dict
 from triton import *
 from transformer import parse_formula_file
 from functools import reduce
+from smtCache import SmtCache
 import logging
 import time
 import os
@@ -67,6 +68,7 @@ class symbolic_engine:
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
         self.pathProjection = args.get('pathProjection', False)
+        self.useTrivialCache = args.get('useTrivialCache', False)
         self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
@@ -77,6 +79,7 @@ class symbolic_engine:
         self.byteCache: Dict[str, Tuple[bytes, int]] = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
+        self.trivialCache = SmtCache()
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -133,6 +136,14 @@ class symbolic_engine:
     def disablePathProjection(self):
         self.logger.info(f"Disable path projection.")
         self.pathProjection = False
+
+    def enableTrivialCache(self):
+        self.logger.info(f"Enable trivial cache.")
+        self.useTrivialCache = True
+    
+    def disableTrivialCache(self):
+        self.logger.info(f"Disable trivial cache.")
+        self.useTrivialCache = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -468,7 +479,9 @@ class symbolic_engine:
         retReg_expr = retReg.getAst() if retReg else None
         # simplify return register expression
         if self.pathProjection:
+            # debug_print(f"Before simplifying retReg_expr: {retReg_expr}")
             retReg_expr = self.simplifyAstNode(retReg_expr)
+            # debug_print(f"After simplifying retReg_expr: {retReg_expr}")
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
@@ -687,13 +700,24 @@ class symbolic_engine:
         unknownCnt = 0
         oomCnt = 0
 
-        def solve(constraint):
+        def solve(constraint) -> Tuple[bool, dict]:
+
+            # Trivial Cache
+            # Note: When using cache, the counters only count the first time solving the constraint.
+            if self.useTrivialCache:
+                res, model = self.trivialCache.get(constraint)
+                if res:
+                    return True, model
+
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
             model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
+            
+            flag, returnModel = False, None
+            
             if status == SOLVER_STATE.SAT:
                 if not model:
                     self.logger.info("Any value can satisfy this constraint.")
@@ -701,25 +725,27 @@ class symbolic_engine:
                     self.logger.info(f"Sat model: {model}.")
                 # endif
                 # print(f"The Sat Smt is:\n{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint), assert_=True)}")
-                return True, model
+                flag, returnModel = True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. {unsound_msg}")
                 # print(f"The timeout Smt is:\n{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint), assert_=True)}")
                 timeoutCnt += 1
-                return False, None
             elif status == SOLVER_STATE.UNKNOWN:
                 self.logger.warning(f"Unknown for this solving task. {unsound_msg}")
                 unknownCnt += 1
-                return False, None
             elif status == SOLVER_STATE.OUTOFMEM:
                 self.logger.warning(f"OOM for this solving task. {unsound_msg}")
                 oomCnt += 1
-                return False, None
             elif status == SOLVER_STATE.UNSAT:
-                return False, None
+                pass
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
+            # endif
+
+            if self.useTrivialCache:
+                self.trivialCache.put(constraint, returnModel)
+            return flag, returnModel
 
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")

@@ -170,7 +170,7 @@ to get a fair counterexample. Under the precondition specified in `nocross.spec`
 ```
 usage: main.py [-h] [--bound BOUND] --file1 FILE1 --file2 FILE2 [--solver {z3,bitwuzla}] [--smtTimeout SMTTIMEOUT]
                [--directByte] [--stackArray] [--perByte] [--quiet] [--cexPath CEXPATH] [--specPath SPECPATH]
-               [--retReg RETREG] [--pathProjection]
+               [--retReg RETREG] [--pathProjection] [--trivialCache]
 
 Asm equivalence checker.
 
@@ -198,6 +198,8 @@ options:
                         The name of return register (default x0, example: -rr x1).
   --pathProjection, -pp,
                         Enable path projection. (default off)
+  --trivialCache, -tc,
+                        Enable caching when solving constraints. (default off)
 ```
 
 ## AArch64 semantics reference

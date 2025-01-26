@@ -1,4 +1,5 @@
 from triton import *
+from typing import Tuple
 
 class AstNodeWrapper():
     """
@@ -27,17 +28,25 @@ class SmtCache:
         self.misscnt = 0
 
     def put(self, key, value) -> bool:
+        """
+        Try to put a key-value pair into the cache, return `True`
+        if the key is not in the cache. Otherwise, return `False`.
+        """
         key = AstNodeWrapper(key)
         if key in self.cache:
             return False
         self.cache[key] = value
         return True
 
-    def get(self, key):
+    def get(self, key) -> Tuple[bool, object]:
+        """
+        Return a tuple of two elements, the first one is a boolean value
+        indicating whether the key exists in the cache, the second one is the value
+        """
         key = AstNodeWrapper(key)
         if key in self.cache:
             self.hitcnt += 1
-            return self.cache[key]
+            return True, self.cache[key]
         else:
             self.misscnt += 1
-            return None
+            return False, None
