@@ -69,6 +69,7 @@ class symbolic_engine:
         self.directByte = args.get('directByte', False)
         self.pathProjection = args.get('pathProjection', False)
         self.useTrivialCache = args.get('useTrivialCache', False)
+        self.useRedundantCache = args.get('useRedundantCache', False)
         self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
@@ -80,6 +81,7 @@ class symbolic_engine:
         self.ctx = TritonContext(ARCH.AARCH64)
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
+        self.redundantCache = SmtCache()
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -144,6 +146,14 @@ class symbolic_engine:
     def disableTrivialCache(self):
         self.logger.info(f"Disable trivial cache.")
         self.useTrivialCache = False
+
+    def enableRedundantCache(self):
+        self.logger.info(f"Enable redundant cache.")
+        self.useRedundantCache = True
+        
+    def disableRedundantCache(self):
+        self.logger.info(f"Disable redundant cache.")
+        self.useRedundantCache = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -429,6 +439,7 @@ class symbolic_engine:
         if self.solver != SOLVER.Z3:
             self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
             return ast
+        debug_print(f"Before simplifying ast: {ast}")
         return self.ctx.simplify(ast, solver=True)
 
     def seed_emulate(self):
@@ -487,7 +498,9 @@ class symbolic_engine:
         memoryAst = self.ctx.EA_getMemoryArrayAst()
         # simplify memory array
         if self.pathProjection:
+            # debug_print(f"Before simplifying memoryAst: {memoryAst}")
             memoryAst = self.simplifyAstNode(memoryAst)
+            # debug_print(f"After simplifying memoryAst: {memoryAst}")
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
             return retReg_expr, memoryAst, pathCondition 
         # process written mem, (addrAst, valueAst) per byte
@@ -776,6 +789,17 @@ class symbolic_engine:
                         continue
                     # (preCond && path1 && path2) && (resV1 != resV2)
                     # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
+                    if self.useRedundantCache:
+                        cond = ast.land([pathCond1, pathCond2] + self.preCond)
+                        cond = self.simplifyAstNode(cond)
+                        has, sat = self.redundantCache.get(cond)
+                        if has:
+                            if not sat: continue
+                        else:
+                            sat = self.ctx.isSat(cond)
+                            self.redundantCache.put(cond, sat)
+                            if not sat: continue
+
                     constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
                     # constraint = (not (pathCond1 and pathCond2)) or ()
                     res, model = solve(constraint)
@@ -793,6 +817,18 @@ class symbolic_engine:
                 for res2 in result2:
                     _, memoryArray1, pathCond1 = res1
                     _, memoryArray2, pathCond2 = res2
+                    if memoryArray1.equalTo(memoryArray2):
+                        continue
+                    if self.useRedundantCache:
+                        cond = ast.land([pathCond1, pathCond2] + self.preCond)
+                        cond = self.simplifyAstNode(cond)
+                        has, sat = self.redundantCache.get(cond)
+                        if has:
+                            if not sat: continue
+                        else:
+                            sat = self.ctx.isSat(cond)
+                            self.redundantCache.put(cond, sat)
+                            if not sat: continue
                     constraint = ast.land([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
                     res, model = solve(constraint)
@@ -807,7 +843,18 @@ class symbolic_engine:
                 for res2 in result2:
                     _, memoryBytes1, pathCond1 = res1
                     _, memoryBytes2, pathCond2 = res2
+                    if memoryBytes1.equalTo(memoryBytes2):
+                        continue
                     pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
+                    if self.useRedundantCache:
+                        cond = self.simplifyAstNode(pathCrossConstraint)
+                        has, sat = self.redundantCache.get(cond)
+                        if has:
+                            if not sat: continue
+                        else:
+                            sat = self.ctx.isSat(cond)
+                            self.redundantCache.put(cond, sat)
+                            if not sat: continue
                     pathCross, pathCrossModel = solve(pathCrossConstraint)
                     # First solve a total model
                     if pathCross:

@@ -3,7 +3,7 @@
 - [x] class smtCache
 - [x] Path Projection
 - [x] Trivial Cache
-- [ ] Redundant Constraint Solving
+- [x] Redundant Constraint Solving
 - [ ] Constraint Generalization
 - [ ] Constraint Model Recycling
 
@@ -59,6 +59,8 @@
       - 查询cache是否有结果 有直接返回
       - 如果没有命中 则在最后给cache增加元素
 
+  > 注意当使用 trivialCache 的时候，`solve()` 内有关 SMT 求解状态的 counter（timeoutCnt, oomCnt, etc.） 只会在同一个式子第一次出现的时候加一.
+ 
 ### redundant cache
 
 - 首先 在WIP里面加一个选项 useRedundantCache
@@ -66,6 +68,9 @@
   - 然后 在`checkResultEquivalence`中的reg check和mem check中的循环内部调用solve前 首先检查`pre && p1 && p2`调用solve的结果注意 要把`pre && p1 && p2`调用self.ctx.simplify标准化
     - 注意 调用solve前 需要检查redundantCache里是否有结果 有的话直接用
     - 如果不可满足（value为None） 则直接continue
+
+    > 因为 redundantCache 会调用 `solve()`，当 trivialCache 选项打开的时候，实际上 `pre && p1 && p2` 也会被 trivialCache 计算，导致两次 Cache 计算冗余.
+    > 由于我们并不关心 `pre && p1 && p2` 的 model，只关心其是否可满足，因此 Cache 的 value 只用存一个 bool. (即缓存 `self.ctx.isSat()` 的返回值， 而非 `solve() 的返回值`，以避免冗余)
 
 ### constraint Generalization
 
