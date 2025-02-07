@@ -15,7 +15,7 @@ _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
-DEBUG = False
+DEBUG = True
 
 DEF_ASM_METHOD="cross"
 
@@ -443,7 +443,12 @@ class symbolic_engine:
         return self.ctx.simplify(ast, solver=True)
 
     def seed_emulate(self):
-        """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
+        """
+        Emulate one run. if self.checkMode is `WHOLEMEM`, 
+        return (retRegAst, memoryAst, path_condition).
+        Otherwise, self.checkMode is `PERBYTE`,
+        return (retRegAst, memoryDict, path_condition).
+        """
         
         def show_path(execute_path):
             debug_print("detailed paths:")
@@ -817,6 +822,7 @@ class symbolic_engine:
                 for res2 in result2:
                     _, memoryArray1, pathCond1 = res1
                     _, memoryArray2, pathCond2 = res2
+                    # when checkMode is WHOLEMEM, the memoryArray is an AstNode
                     if memoryArray1.equalTo(memoryArray2):
                         continue
                     if self.useRedundantCache:
@@ -843,7 +849,8 @@ class symbolic_engine:
                 for res2 in result2:
                     _, memoryBytes1, pathCond1 = res1
                     _, memoryBytes2, pathCond2 = res2
-                    if memoryBytes1.equalTo(memoryBytes2):
+                    # when checkMode is PERBYTE, the memoryBytes is a dict
+                    if memoryBytes1 == memoryBytes2:
                         continue
                     pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
                     if self.useRedundantCache:
