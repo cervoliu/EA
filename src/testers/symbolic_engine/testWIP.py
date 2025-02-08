@@ -118,6 +118,13 @@ class TestSymbolicEngine(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
     
+    def test_memEq4(self):
+        # 数组正着算sum vs 倒着算
+        asmFile1 = f"{self.memDir}/vector1.s"
+        asmFile2 = f"{self.memDir}/vector2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+    
     def test_memInEq1(self):
         asmFile1 = f"{self.memDir}/sumArray.s"
         asmFile2 = f"{self.memDir}/sumArray_inEq.s"
