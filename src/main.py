@@ -18,6 +18,7 @@ parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of
 parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
+parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
 
 
 if __name__ == "__main__":
@@ -30,7 +31,8 @@ if __name__ == "__main__":
                              solver=args.solver,
                              pathProjection=args.pathProjection,
                              useTrivialCache=args.trivialCache,
-                             useRedundantCache=args.redundantCache)
+                             useRedundantCache=args.redundantCache,
+                             useUnsatCoreCache=args.unsatCoreCache)
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

@@ -15,7 +15,7 @@ _ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.DEBUG,
                     format='%(asctime)s [%(levelname)s] %(message)s')
-DEBUG = True
+DEBUG = False
 
 DEF_ASM_METHOD="cross"
 
@@ -70,6 +70,7 @@ class symbolic_engine:
         self.pathProjection = args.get('pathProjection', False)
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
+        self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
         self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
@@ -82,6 +83,7 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
+        self.unsatCoreCache = set()
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -154,6 +156,14 @@ class symbolic_engine:
     def disableRedundantCache(self):
         self.logger.info(f"Disable redundant cache.")
         self.useRedundantCache = False
+    
+    def enableUnsatCoreCache(self):
+        self.logger.info(f"Enable unsat core cache.")
+        self.useUnsatCoreCache = True
+
+    def disableUnsatCoreCache(self):
+        self.logger.info(f"Disable unsat core cache.")
+        self.useUnsatCoreCache = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -718,18 +728,29 @@ class symbolic_engine:
         unknownCnt = 0
         oomCnt = 0
 
-        def solve(constraint) -> Tuple[bool, dict]:
+        def solve(constraintList) -> Tuple[bool, dict]:
+            if self.useUnsatCoreCache:
+                for core in self.unsatCoreCache:
+                    if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
+                        self.logger.info(f"Found unsat core. skip solving.")
+                        return False, None
 
+            constraint = ast.land(constraintList)
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
                 res, model = self.trivialCache.get(constraint)
                 if res:
+                    if self.verbose:
+                        self.logger.info(f"Use trivial cache to get the model {model}.")
                     return True, model
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
-            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+            if self.useUnsatCoreCache:
+                model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
+            else:
+                model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
@@ -755,7 +776,9 @@ class symbolic_engine:
                 self.logger.warning(f"OOM for this solving task. {unsound_msg}")
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
-                pass
+                if self.useUnsatCoreCache:
+                    core = [self.simplifyAstNode(expr) for expr in core]
+                    self.unsatCoreCache.add(frozenset(core))
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
@@ -805,9 +828,7 @@ class symbolic_engine:
                             self.redundantCache.put(cond, sat)
                             if not sat: continue
 
-                    constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-                    # constraint = (not (pathCond1 and pathCond2)) or ()
-                    res, model = solve(constraint)
+                    res, model = solve([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         return False, model
@@ -835,9 +856,8 @@ class symbolic_engine:
                             sat = self.ctx.isSat(cond)
                             self.redundantCache.put(cond, sat)
                             if not sat: continue
-                    constraint = ast.land([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
-                    res, model = solve(constraint)
+                    res, model = solve([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         return False, model
@@ -862,7 +882,7 @@ class symbolic_engine:
                             sat = self.ctx.isSat(cond)
                             self.redundantCache.put(cond, sat)
                             if not sat: continue
-                    pathCross, pathCrossModel = solve(pathCrossConstraint)
+                    pathCross, pathCrossModel = solve([pathCond1, pathCond2] + self.preCond)
                     # First solve a total model
                     if pathCross:
                         if self.solveMethod == self.SOLVEMETHOD.MERGE_MEM or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
@@ -874,8 +894,7 @@ class symbolic_engine:
                                     bytesConstraint = onebyteConstraint if not bytesConstraint else ast.lor([bytesConstraint, onebyteConstraint])
                             # endfor
                             if bytesConstraint is not None:
-                                constraint = ast.land([pathCond1, pathCond2, bytesConstraint] + self.preCond)
-                                res, model = solve(constraint)
+                                res, model = solve([pathCond1, pathCond2, bytesConstraint] + self.preCond)
                                 if res:
                                     self.logger.info("RESULT: Memory Inequivalence.")
                                     return False, model
@@ -884,12 +903,10 @@ class symbolic_engine:
                             for addr1, byte1 in memoryBytes1.items():
                                 iscross = False
                                 for addr2, byte2 in memoryBytes2.items():
-                                    crossConstraint = ast.land([pathCond1, pathCond2, addr1 == addr2] + self.preCond)
-                                    canCross, _ = solve(crossConstraint)
+                                    canCross, _ = solve([pathCond1, pathCond2, addr1 == addr2] + self.preCond)
                                     if canCross:
                                         iscross = True
-                                        constraint = ast.land([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
-                                        res, model = solve(constraint)
+                                        res, model = solve([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
                                         if res:
                                             self.logger.info("RESULT: Memory Inequivalence.")
                                             return False, model

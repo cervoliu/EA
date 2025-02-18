@@ -4,8 +4,33 @@
 - [x] Path Projection
 - [x] Trivial Cache
 - [x] Redundant Constraint Solving
-- [ ] Constraint Generalization
+- [x] Constraint Generalization
 - [ ] Constraint Model Recycling
+
+后两者的 assumption: 调用一次 SMT solver 时间 >> 遍历 cache 的普通处理
+
+dataset:
+- [] 参数构造
+  - [] 编译器（clang）参数
+    + [] 二进制 level 文献[1-5] [3]的部分数据集基于超级优化STOKE中搜索的结果作为等价性验证的benchmark 
+  常基于不同编译器选项获得不同二进制对进行验证 如O0/O3
+    + [] 整理一下，formal 
+  - [] 超级优化搜索中的 cases
+- [] 看一下 timeout 的 case 是否能解
+- [] memcpy 的 2 个 case
+- [] trivial cache 实验
+
+有空之后再做的:
+- [x] dup
+
+### 实验数据记录
+
+- 运行时间
+- 每个选项 **能够体现选项有效的指标** e.g. cache 的 hittime, misstime
+- 调用 solve 的次数，实际调用 SMT check 的次数
+- dump 参数
+- ...
+
 
 ### class smtCache
 
@@ -60,6 +85,8 @@
       - 如果没有命中 则在最后给cache增加元素
 
   > 注意当使用 trivialCache 的时候，`solve()` 内有关 SMT 求解状态的 counter（timeoutCnt, oomCnt, etc.） 只会在同一个式子第一次出现的时候加一.
+
+  加一个 log info, trivial cache hit time
  
 ### redundant cache
 
