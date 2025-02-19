@@ -6,14 +6,16 @@
 - [x] Redundant Constraint Solving
 - [x] Constraint Generalization
 - [ ] Constraint Model Recycling
+- [ ] Consistent/Global Cache
 
 后两者的 assumption: 调用一次 SMT solver 时间 >> 遍历 cache 的普通处理
 
 dataset:
+
 - [] 参数构造
   - [] 编译器（clang）参数
     + [] 二进制 level 文献[1-5] [3]的部分数据集基于超级优化STOKE中搜索的结果作为等价性验证的benchmark 
-  常基于不同编译器选项获得不同二进制对进行验证 如O0/O3
+      常基于不同编译器选项获得不同二进制对进行验证 如O0/O3
     + [] 整理一下，formal 
   - [] 超级优化搜索中的 cases
 - [] 看一下 timeout 的 case 是否能解
@@ -21,6 +23,7 @@ dataset:
 - [] trivial cache 实验
 
 有空之后再做的:
+
 - [x] dup
 
 ### 实验数据记录
@@ -77,6 +80,7 @@ dataset:
 ### Trivial cache
 
 - 首先 在WIP里面加一个选项 useTrivialCache
+
   - 然后 在WIP的属性中加一个smtCache类trivialCache作为cache，key为AstNode，value为solver返回的model/None（代表不可满足）
   - 然后 在`checkResultEquivalence`的solve函数里面 头尾加上：
     - 如果选项打开 则
@@ -87,12 +91,15 @@ dataset:
   > 注意当使用 trivialCache 的时候，`solve()` 内有关 SMT 求解状态的 counter（timeoutCnt, oomCnt, etc.） 只会在同一个式子第一次出现的时候加一.
 
   加一个 log info, trivial cache hit time
- 
+
 ### redundant cache
 
 - 首先 在WIP里面加一个选项 useRedundantCache
+
   - 然后  在WIP的属性中加一个smtCache类redundantCache作为cache，key为AstNode，value为solver返回的model/None（代表不可满足）
+
   - 然后 在`checkResultEquivalence`中的reg check和mem check中的循环内部调用solve前 首先检查`pre && p1 && p2`调用solve的结果注意 要把`pre && p1 && p2`调用self.ctx.simplify标准化
+
     - 注意 调用solve前 需要检查redundantCache里是否有结果 有的话直接用
     - 如果不可满足（value为None） 则直接continue
 
@@ -133,3 +140,11 @@ dataset:
 - 如果有 则走这条路线
   - python (triton) model -> c triton model -> z3 model -> 调用api得到解
 - 新增辅助函数`check_model`，输入为ast和一个model，输出和get_model的返回一致
+
+### Consistent/Global Cache
+
+- 所有的smtCache应该都可以使用pickle/protobuf（pickle大很多 3g的pickle可能protobuf 30m就可以存了）持久化存储
+- 因此 这个cache理论上可以非常持久地复用
+- 可能需要加一个类似lru的机制 但是对于上面每个feature而言 依据的是省掉smt调用的次数
+- 其实不持久化存储也可以 核心是可以试一下这个测试 看一下全局的大cache有没有效果：
+  - **每个函数分开check vs 进行后续函数的check时，也使用前面函数check的cache**
