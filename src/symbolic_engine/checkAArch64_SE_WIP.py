@@ -96,6 +96,8 @@ class symbolic_engine:
         self.setReturnRegisterName(args.get('retReg', 'x0'))
         self.setSolver(args.get('solver', 'bitwuzla'))
 
+        self.maxSolvingTime = 0.0
+
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
         self.preCondFile = path
@@ -751,6 +753,7 @@ class symbolic_engine:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+            self.maxSolvingTime = max(self.maxSolvingTime, solvingTime)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
@@ -946,6 +949,8 @@ class symbolic_engine:
             regular_cex = self.postProcess_cex(model, path1, path2)
             self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
+
+        self.logger.info(f"max solve time: {self.maxSolvingTime / 1000}.") # ms to s
 
         return result, model
 
