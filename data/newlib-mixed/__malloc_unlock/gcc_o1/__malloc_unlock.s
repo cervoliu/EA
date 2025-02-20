@@ -1,0 +1,2 @@
+__malloc_unlock:
+ret

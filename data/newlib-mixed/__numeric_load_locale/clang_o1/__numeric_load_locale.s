@@ -1,0 +1,2 @@
+__numeric_load_locale:
+ret

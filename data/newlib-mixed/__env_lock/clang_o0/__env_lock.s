@@ -1,0 +1,5 @@
+__env_lock:
+sub sp, sp, #0x10
+str x0, [sp, #8]
+add sp, sp, #0x10
+ret

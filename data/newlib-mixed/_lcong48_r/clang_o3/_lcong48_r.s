@@ -1,0 +1,16 @@
+_lcong48_r:
+ldrh w8, [x1]
+strh w8, [x0, #216]
+ldrh w8, [x1, #2]
+strh w8, [x0, #218]
+ldrh w8, [x1, #4]
+strh w8, [x0, #220]
+ldrh w8, [x1, #6]
+strh w8, [x0, #222]
+ldrh w8, [x1, #8]
+strh w8, [x0, #224]
+ldrh w8, [x1, #10]
+strh w8, [x0, #226]
+ldrh w8, [x1, #12]
+strh w8, [x0, #228]
+ret

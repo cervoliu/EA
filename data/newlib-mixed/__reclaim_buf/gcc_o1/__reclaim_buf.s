@@ -1,0 +1,17 @@
+__reclaim_buf:
+str xzr, [x1, #16]
+str wzr, [x1, #24]
+strb wzr, [x1, #40]
+ldp x3, x2, [x1]
+str x2, [x3, #8]
+ldr x3, [x1]
+str x3, [x2]
+ldr x2, [x0, #600]
+ldr x2, [x2, #8]
+str x2, [x1, #8]
+ldr x0, [x0, #600]
+str x0, [x1]
+str x1, [x0, #8]
+ldr x0, [x1, #8]
+str x1, [x0]
+ret
