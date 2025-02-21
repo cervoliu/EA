@@ -477,12 +477,16 @@ class symbolic_engine:
         while pc:
             bound_record[pc] = bound_record.get(pc, 0) + 1
             if bound_record[pc] > self.bound:
-                self.logger.warning(f"address {pc} reaches bound {self.bound}")
+                self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
                 # if DEBUG:
                 #     show_path(execute_path)
                 return None
 
             # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
+
+            if not self.ctx.isConcreteMemoryValueDefined(pc, 4):
+                self.logger.warning(f"Attempting to execuate uninitialized memory address {hex(pc)}, drop this path")
+                return None
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
