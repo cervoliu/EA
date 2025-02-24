@@ -84,6 +84,8 @@ class symbolic_engine:
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
         self.unsatCoreCache = set()
+        self.unsatCoreHitCnt = 0
+        self.unsatCoreMissCnt = 0
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -96,7 +98,7 @@ class symbolic_engine:
         self.setReturnRegisterName(args.get('retReg', 'x0'))
         self.setSolver(args.get('solver', 'bitwuzla'))
 
-        self.maxSolvingTime = 0.0
+        self.solvingTime = []
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -452,7 +454,9 @@ class symbolic_engine:
             self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
             return ast
         debug_print(f"Before simplifying ast: {ast}")
-        return self.ctx.simplify(ast, solver=True)
+        res = self.ctx.simplify(ast, solver=True)
+        debug_print(f"After simplifying ast: {res}")
+        return res
 
     def seed_emulate(self):
         """
@@ -739,7 +743,9 @@ class symbolic_engine:
                 for core in self.unsatCoreCache:
                     if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
                         self.logger.info(f"Found unsat core. skip solving.")
+                        self.unsatCoreHitCnt += 1
                         return False, None
+                self.unsatCoreMissCnt += 1
 
             constraint = ast.land(constraintList)
             # Trivial Cache
@@ -757,7 +763,13 @@ class symbolic_engine:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
-            self.maxSolvingTime = max(self.maxSolvingTime, solvingTime)
+            
+            # TODO: [x] 将每次调用 solve 的 solvingtime 的 统计数据 保存到日志中 
+            # TODO: [.] 将能体现每个方法是否有效的统计数据保存到 log 中 
+            # TODO: [x] 基于统计数据，用脚本提取时间数据，自动化分析，挑选 3 个做选项初步实验
+            # TODO: 分析 smt 公式, 为什么方法无效 trivialCache
+            # TODO: 思考分析结果的改进方法
+            self.solvingTime.append(solvingTime)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
@@ -784,7 +796,7 @@ class symbolic_engine:
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
-                    core = [self.simplifyAstNode(expr) for expr in core]
+                    # TODO: core = [self.simplifyAstNode(expr) for expr in core]
                     self.unsatCoreCache.add(frozenset(core))
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
@@ -954,111 +966,34 @@ class symbolic_engine:
             self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
-        self.logger.info(f"max solve time: {self.maxSolvingTime / 1000}.") # ms to s
+        self.logger.info(f"Total constraint solver time: {sum(self.solvingTime)} ms")
+        for i, t in enumerate(self.solvingTime):
+            self.logger.info(f"Constraint solver time {i}: {t} ms")
 
+        if self.useTrivialCache:
+            self.logger.info(f"Trivial cache hit : {self.trivialCache.hitcnt}")
+            self.logger.info(f"Trivial cache miss: {self.trivialCache.misscnt}")
+        if self.useRedundantCache:
+            self.logger.info(f"Redundant cache hit : {self.redundantCache.hitcnt}")
+            self.logger.info(f"Redundant cache miss: {self.redundantCache.misscnt}")
+        if self.useUnsatCoreCache:
+            self.logger.info(f"Unsat core cache hit : {self.unsatCoreHitCnt}")
+            self.logger.info(f"Unsat core cache miss: {self.unsatCoreMissCnt}")
         return result, model
+    
 
 
 if __name__ == "__main__":
-    # print("---- InEq Test. ----")
-    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-    # """InEq"""
-    # print("---- InEq Test. ----")
-    # prefix = "/home/arm64/Desktop/EA/data/inEqTests"
-    # # asmFile1 = f"{prefix}/p7.s"
-    # # asmFile2 = f"{prefix}/p7_add1.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # ineq2
-    # asmFile1 = f"{prefix}/p13_add1.s"
-    # asmFile2 = f"{prefix}/p13.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p23_del1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p25_change1.s"
-    # # asmFile2 = f"{prefix}/p25.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
-    # print("---- Eq Test. ----")
-    # """Eq"""
-    # # p21
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/p21_cycle_64_asplos13.s"
-    # asmFile2 = f"{prefix}/p21_cycle_64.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p25
-    # # asmFile1 = f"{prefix}/p25_eor.s"
-    # # asmFile2 = f"{prefix}/p25_modify.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # jmp contained
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/b.s"
-    # # asmFile2 = f"{prefix}/b_res.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # # csel
-    # # asmFile1 = f"{prefix}/csel_b.s"
-    # # asmFile2 = f"{prefix}/csel.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p10
-    # # asmFile1 = f"{prefix}/p10_add1.s"
-    # # asmFile2 = f"{prefix}/p10_eq_64.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p13
-    # # asmFile1 = f"{prefix}/p13_add1.s"
-    # # asmFile2 = f"{prefix}/p13.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # loop
-    # engine.setBound(4)
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/loop.s"
-    # asmFile2 = f"{prefix}/loop.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p23
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/p23 _add1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
+    engine = symbolic_engine()
 
-    print("---- Memory Test. ----")
-    engine.setBound(4)
+    prefix = "/home/cervol/EA/data/newlib-mixed/rand_r"
 
-    # """Mem Test"""
-
-    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
-    # def cb(ctx: TritonContext):
-    #     # res: register value, path constriant
-    #     x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
-    #     x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
-    #     return x0 == DEF_START_ADDRESS + 0x10000
-    # engine.addPreCondCallback(cb)
+    engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    engine.enableStackArray()
     engine.checkMode = engine.CHECKMODE.PERBYTE
-    # arraySum
-    asmFile1 = f"{prefix}/sumArray.s"
-    asmFile2 = f"{prefix}/sumArray_inEq.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.setBound(6400)
-    # strlen
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
 
-    # print("---- Tmp Test. ----")
-    # """tmp Test"""
-    # prefix = "/home/arm64/Desktop/EA/data/tmpTests"
-    # # arraySum
-    # asmFile1 = f"{prefix}/tmp1.s"
-    # asmFile2 = f"{prefix}/tmp2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
+    asmFile1 = f"{prefix}/gcc_o0/rand_r.s"
+    asmFile2 = f"{prefix}/gcc_o1/rand_r.s"
+
+    engine.check2AsmEquivalence(asmFile1, asmFile2)

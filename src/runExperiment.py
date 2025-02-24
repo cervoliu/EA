@@ -7,11 +7,25 @@ import sys
 import multiprocessing
 from multiprocessing import Process, Queue
 from enum import Enum, auto
+import argparse
 
+parser = argparse.ArgumentParser(description='Experiment settings.')
 
-global_timeout = 600 # in seconds
+parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
+parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
+parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
+parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
+parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
+parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
+parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
+parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
+
+args = parser.parse_args()
+
+global_timeout = 120 # in seconds
 log_path = "/home/cervol/EA/experiment/"
-base_path = "/home/cervol/EA/data/newlib-mixed/" # Path to our benchmark data
+# base_path = "/home/cervol/data/newlib-mixed/" # Path to our benchmark data
+base_path = "/home/cervol/EA/data/smallset/"
 if not os.path.exists(log_path):
     os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
@@ -31,13 +45,18 @@ signal.signal(signal.SIGINT, sigint_handler)
 
 def resetEngine(func_name):
     global engine
-    engine = symbolic_engine(logger_name=func_name)
+    engine = symbolic_engine(logger_name=func_name,
+                             pathProjection=args.pathProjection,
+                             useTrivialCache=args.trivialCache,
+                             useRedundantCache=args.redundantCache,
+                             useUnsatCoreCache=args.unsatCoreCache)
     if not os.path.exists(f"{log_path}/{timestamp}/{func_name}"):
         os.makedirs(f"{log_path}/{timestamp}/{func_name}")
     logFile = f"{log_path}/{timestamp}/{func_name}/engine.log"
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     engine.setSolver("z3")
+    engine.setSolverTimeOut(global_timeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.setBound(4)
@@ -52,6 +71,18 @@ def setLogger():
     formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
     for handler in logger.handlers:
         handler.setFormatter(formatter)
+
+    logger.info("Global timeout: %d seconds", global_timeout)
+    logger.info("Data: %s", base_path)
+    if args.pathProjection:
+        logger.info("Path projection: enabled") 
+    if args.trivialCache:
+        logger.info("Trivial cache: enabled")
+    if args.redundantCache:
+        logger.info("Redundant cache: enabled")
+    if args.unsatCoreCache:
+        logger.info("Unsat core cache: enabled")
+    logger.info("Equivalence checking bound: %d", args.bound)
 
 def check2AsmEquivalence(asmFile1, asmFile2, queue):
     """Wrapper to run the equivalence check.
@@ -93,17 +124,21 @@ class CheckResultAggregator:
         # Only collect runtime for equivalence checks that completed successfully.
         if result.status in (CheckStatus.EQUIV, CheckStatus.INEQUIV):
             self.runtimes.append(result.runtime)
+        elif result.status == CheckStatus.TIMEOUT:
+            self.runtimes.append(global_timeout)
 
     def stats(self):
         if self.runtimes:
+            total_runtime = sum(self.runtimes)
             mean_runtime = sum(self.runtimes) / len(self.runtimes)
             median_runtime = sorted(self.runtimes)[len(self.runtimes) // 2]
             min_runtime = min(self.runtimes)
             max_runtime = max(self.runtimes)
         else:
-            mean_runtime = median_runtime = min_runtime = max_runtime = 0.0
+            total_runtime = mean_runtime = median_runtime = min_runtime = max_runtime = 0.0
         return {
             "counts": {status.name: count for status, count in self.counts.items()},
+            "total_runtime": total_runtime,
             "mean_runtime": mean_runtime,
             "median_runtime" : median_runtime,
             "min_runtime": min_runtime,
@@ -114,6 +149,7 @@ class CheckResultAggregator:
         s = self.stats()
         return (
             f"Counts: {s['counts']}\n"
+            f"Total runtime: {s['total_runtime']:.2f} sec, "
             f"Mean runtime: {s['mean_runtime']:.2f} sec, "
             f"Median runtime: {s['median_runtime']:.2f} sec, "
             f"Min runtime: {s['min_runtime']:.2f} sec, "
@@ -198,6 +234,12 @@ if __name__ == "__main__":
         #             break
         #     if timeoutFlag: break
         logger.info(func_res)
+        if engine.useTrivialCache:
+            logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
+            logger.info(f"trivial Cache miss cnt: {engine.trivialCache.misscnt}")
+        if engine.useRedundantCache:
+            logger.info(f"redundant Cache hit cnt: {engine.redundantCache.hitcnt}")
+            logger.info(f"redundant Cache miss cnt: {engine.redundantCache.misscnt}")
         logger.info("")
         engine.logger.info(func_res)
         
