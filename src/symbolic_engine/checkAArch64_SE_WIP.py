@@ -61,8 +61,7 @@ class symbolic_engine:
     def __init__(self, **args) -> None:
         # args
         self.identifier = args.get('logger_name', 'SymboicExecution engine')
-        self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
-        self.bound = args.get('bound', 2)
+        self.bound = args.get('bound', 4)
         self.solverTimeout = args.get('sto', 0)
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
@@ -71,9 +70,7 @@ class symbolic_engine:
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
-        self.retRegName = 'x0'
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
-        self.solver = SOLVER.BITWUZLA
         self.verbose = args.get('verbose', False)
         self.startAddr = args.get('text', DEF_TEXT_ADDR)
         self.enrtyAddr = self.startAddr
@@ -96,7 +93,8 @@ class symbolic_engine:
         self.preCondFile = ""
         # post set args
         self.setReturnRegisterName(args.get('retReg', 'x0'))
-        self.setSolver(args.get('solver', 'bitwuzla'))
+        self.setSolver(args.get('solver', 'z3'))
+        self.setSolveMethod(args.get('solveMethod', 'empty'))
 
         self.solvingTime = []
 
@@ -119,7 +117,7 @@ class symbolic_engine:
             self.retRegName = None
 
     def setCheckMode(self, checkMode: CHECKMODE):
-        assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not a engine.CHECKMODE"
+        assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not an engine.CHECKMODE"
         self.checkMode = checkMode
         self.logger.info(f"Set checkmode to {checkMode}.")
 
@@ -175,8 +173,24 @@ class symbolic_engine:
     def getSolverTimeOut(self):
         return self.solverTimeout
 
-    def setSolveMethod(self, method: SOLVEMETHOD):
-        self.solveMethod = method
+    def setSolveMethod(self, method: str | SOLVEMETHOD):
+        if isinstance(method, self.SOLVEMETHOD):
+            self.solveMethod = method
+            self.logger.info(f"Set solve method to {method}.")
+        elif isinstance(method, str):
+            match method:
+                case 'empty':
+                    self.solveMethod = self.SOLVEMETHOD.EMPTY
+                case 'reg':
+                    self.solveMethod = self.SOLVEMETHOD.MERGE_REG
+                case 'mem':
+                    self.solveMethod = self.SOLVEMETHOD.MERGE_MEM
+                case 'all':
+                    self.solveMethod = self.SOLVEMETHOD.MERGE_EVERYTHING
+                case _:
+                    self.logger.error(f"Invalid solveMethod: {method}. Default to empty.")
+                    self.solveMethod = self.SOLVEMETHOD.EMPTY
+            self.logger.info(f"Set solve method to {self.solveMethod}.")
     
     def getSolveMethod(self):
         return self.solveMethod
@@ -765,7 +779,7 @@ class symbolic_engine:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             
             # TODO: [x] 将每次调用 solve 的 solvingtime 的 统计数据 保存到日志中 
-            # TODO: [.] 将能体现每个方法是否有效的统计数据保存到 log 中 
+            # TODO: [x] 将能体现每个方法是否有效的统计数据保存到 log 中 
             # TODO: [x] 基于统计数据，用脚本提取时间数据，自动化分析，挑选 3 个做选项初步实验
             # TODO: 分析 smt 公式, 为什么方法无效 trivialCache
             # TODO: 思考分析结果的改进方法
@@ -991,6 +1005,7 @@ if __name__ == "__main__":
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
+    engine.enableUnsatCoreCache()
     engine.checkMode = engine.CHECKMODE.PERBYTE
 
     asmFile1 = f"{prefix}/gcc_o0/rand_r.s"
