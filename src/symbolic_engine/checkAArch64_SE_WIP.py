@@ -759,6 +759,7 @@ class symbolic_engine:
                         self.logger.info(f"Found unsat core. skip solving.")
                         self.unsatCoreHitCnt += 1
                         return False, None
+                self.logger.info(f"Unsat core cache miss.")
                 self.unsatCoreMissCnt += 1
 
             constraint = ast.land(constraintList)
@@ -777,12 +778,7 @@ class symbolic_engine:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
-            
-            # TODO: [x] 将每次调用 solve 的 solvingtime 的 统计数据 保存到日志中 
-            # TODO: [x] 将能体现每个方法是否有效的统计数据保存到 log 中 
-            # TODO: [x] 基于统计数据，用脚本提取时间数据，自动化分析，挑选 3 个做选项初步实验
-            # TODO: 分析 smt 公式, 为什么方法无效 trivialCache
-            # TODO: 思考分析结果的改进方法
+                
             self.solvingTime.append(solvingTime)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
@@ -962,6 +958,7 @@ class symbolic_engine:
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, cexPath=None):
+        self.solvingTime = []
         self.clearAllRecord()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
@@ -985,12 +982,15 @@ class symbolic_engine:
             self.logger.info(f"Constraint solver time {i}: {t} ms")
 
         if self.useTrivialCache:
+            self.logger.info(f"Trivial cache size : {self.trivialCache.size()}")
             self.logger.info(f"Trivial cache hit : {self.trivialCache.hitcnt}")
             self.logger.info(f"Trivial cache miss: {self.trivialCache.misscnt}")
         if self.useRedundantCache:
+            self.logger.info(f"Redundant cache size : {self.redundantCache.size()}")
             self.logger.info(f"Redundant cache hit : {self.redundantCache.hitcnt}")
             self.logger.info(f"Redundant cache miss: {self.redundantCache.misscnt}")
         if self.useUnsatCoreCache:
+            self.logger.info(f"Unsat core cache size : {len(self.unsatCoreCache)}")
             self.logger.info(f"Unsat core cache hit : {self.unsatCoreHitCnt}")
             self.logger.info(f"Unsat core cache miss: {self.unsatCoreMissCnt}")
         return result, model
@@ -1000,15 +1000,20 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-mixed/rand_r"
+    prefix = "/home/cervol/EA/data/newlib-mixed/strspn"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
-    engine.enableUnsatCoreCache()
+    # engine.enableUnsatCoreCache()
+    # engine.enableTrivialCache()
+    # engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.PERBYTE
 
-    asmFile1 = f"{prefix}/gcc_o0/rand_r.s"
-    asmFile2 = f"{prefix}/gcc_o1/rand_r.s"
+    asmFile1 = f"{prefix}/gcc_o0/strspn.s"
+    asmFile2 = f"{prefix}/clang_o0/strspn.s"
+    asmFile3 = f"{prefix}/clang_o1/strspn.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
+
+    engine.check2AsmEquivalence(asmFile1, asmFile3)

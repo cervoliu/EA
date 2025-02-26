@@ -50,3 +50,6 @@ class SmtCache:
         else:
             self.misscnt += 1
             return False, None
+        
+    def size(self) -> int:
+        return len(self.cache)

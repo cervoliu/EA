@@ -2,10 +2,8 @@ from checkAArch64_SE_WIP import symbolic_engine
 import os
 import logging
 import time
-import signal
 import sys
-import multiprocessing
-from multiprocessing import Process, Queue
+from func_timeout import func_timeout, FunctionTimedOut
 from enum import Enum, auto
 import argparse
 
@@ -22,26 +20,14 @@ parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable
 
 args = parser.parse_args()
 
-global_timeout = 120 # in seconds
+global_timeout = 60 # in seconds
 log_path = "/home/cervol/EA/experiment/"
-# base_path = "/home/cervol/data/newlib-mixed/" # Path to our benchmark data
-base_path = "/home/cervol/EA/data/smallset/"
+base_path = "/home/cervol/EA/data/smallset/" # Path to our benchmark data
 if not os.path.exists(log_path):
     os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 logger = logging.getLogger(__name__)
-engine : symbolic_engine = None
-
-def sigint_handler(signum, frame):
-    """Handle SIGINT by cleaning up child processes"""
-    logger.info("Received SIGINT. Cleaning up...")
-    # Terminate any running child process
-    for child in multiprocessing.active_children():
-        child.terminate()
-        child.join()
-    sys.exit(0)
-
-signal.signal(signal.SIGINT, sigint_handler)
+engine: symbolic_engine = None
 
 def resetEngine(func_name):
     global engine
@@ -58,9 +44,9 @@ def resetEngine(func_name):
     engine.setSolver("z3")
     engine.setSolverTimeOut(global_timeout * 1000)
     engine.enableStackArray()
-    engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
+    engine.setCheckMode(engine.CHECKMODE.PERBYTE)
     engine.setBound(4)
-    engine.setSolveMethod(engine.SOLVEMETHOD.MERGE_REG)
+    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
 
 def setLogger():
     logger.setLevel(logging.DEBUG)
@@ -83,17 +69,6 @@ def setLogger():
     if args.unsatCoreCache:
         logger.info("Unsat core cache: enabled")
     logger.info("Equivalence checking bound: %d", args.bound)
-
-def check2AsmEquivalence(asmFile1, asmFile2, queue):
-    """Wrapper to run the equivalence check.
-    record running time and send the result via a queue."""
-    try:
-        start = time.time()
-        equivalence, _ = engine.check2AsmEquivalence(asmFile1, asmFile2)
-        runtime = time.time() - start
-        queue.put((True, equivalence, runtime))  # Successfully completed
-    except Exception as e:
-        queue.put((False, str(e), None))  # Encountered an error
 
 class CheckStatus(Enum):
     EQUIV = auto()
@@ -156,25 +131,17 @@ class CheckResultAggregator:
             f"Max runtime: {s['max_runtime']:.2f} sec"
         )
 
-def checkEquivalence(asmFile1 : str, asmFile2 : str) -> CheckResult:
-    """Check the equivalence of two assembly files."""
-    queue = Queue()
-    p = Process(target=check2AsmEquivalence, args=(asmFile1, asmFile2, queue))
-    p.start()
-    p.join(timeout=global_timeout)
-    if p.is_alive(): # timeout
-        p.terminate()
-        p.join()
+def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
+    """Wrapper to run the equivalence check."""
+    try:
+        start = time.time()
+        equivalence, _ = func_timeout(global_timeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
+        runtime = time.time() - start
+        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV, runtime)
+    except FunctionTimedOut:
         return CheckResult(CheckStatus.TIMEOUT)
-    else:
-        success, result, runtime = queue.get()
-        if success: # successfully completed
-            if result:
-                return CheckResult(CheckStatus.EQUIV, runtime)
-            else:
-                return CheckResult(CheckStatus.INEQUIV, runtime)
-        else: # encountered an error
-            return CheckResult(CheckStatus.ERROR, message=result)
+    except Exception as e:
+        return CheckResult(CheckStatus.ERROR, message=str(e))
 
 if __name__ == "__main__":
 
@@ -221,18 +188,6 @@ if __name__ == "__main__":
             elif pair_res.status == CheckStatus.INEQUIV:
                 logger.warning(f"Non-equivalence detected between {opt_0} and {opt_i}")
 
-        # for i in range(0, len(files)):
-        #     timeoutFlag = False
-        #     for j in range(i+1, len(files)):
-        #         pair_res = checkEquivalence(files[i], files[j])
-        #         func_res.add(pair_res)
-        #         logger.info(f"Comparing {files[i]} and {files[j]}")
-        #         logger.info(pair_res)
-
-        #         if pair_res.status == CheckStatus.TIMEOUT:
-        #             timeoutFlag = True
-        #             break
-        #     if timeoutFlag: break
         logger.info(func_res)
         if engine.useTrivialCache:
             logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
@@ -240,6 +195,9 @@ if __name__ == "__main__":
         if engine.useRedundantCache:
             logger.info(f"redundant Cache hit cnt: {engine.redundantCache.hitcnt}")
             logger.info(f"redundant Cache miss cnt: {engine.redundantCache.misscnt}")
+        if engine.useUnsatCoreCache:
+            logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreHitCnt}")
+            logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreMissCnt}")
         logger.info("")
         engine.logger.info(func_res)
         
