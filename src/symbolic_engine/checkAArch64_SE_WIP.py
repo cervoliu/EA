@@ -778,7 +778,7 @@ class symbolic_engine:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
-                
+
             self.solvingTime.append(solvingTime)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
@@ -978,8 +978,10 @@ class symbolic_engine:
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
         self.logger.info(f"Total constraint solver time: {sum(self.solvingTime)} ms")
-        for i, t in enumerate(self.solvingTime):
-            self.logger.info(f"Constraint solver time {i}: {t} ms")
+        self.logger.info(f"Number of solver calls: {len(self.solvingTime)}")
+        if self.verbose:
+            for i, t in enumerate(self.solvingTime):
+                self.logger.info(f"Constraint solver time {i}: {t} ms")
 
         if self.useTrivialCache:
             self.logger.info(f"Trivial cache size : {self.trivialCache.size()}")
@@ -1011,8 +1013,8 @@ if __name__ == "__main__":
     engine.checkMode = engine.CHECKMODE.PERBYTE
 
     asmFile1 = f"{prefix}/gcc_o0/strspn.s"
-    asmFile2 = f"{prefix}/clang_o0/strspn.s"
-    asmFile3 = f"{prefix}/clang_o1/strspn.s"
+    asmFile2 = f"{prefix}/clang_o1/strspn.s"
+    asmFile3 = f"{prefix}/clang_o2/strspn.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
 

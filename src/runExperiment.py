@@ -172,10 +172,14 @@ if __name__ == "__main__":
                 files[0], files[idx] = files[idx], files[0]
                 break
 
+        TotalSolvingTime, TotalSolverCalls = 0, 0
+
         for i in range(1, len(files)):
             opt_0 = os.path.basename(os.path.dirname(files[0]))
             opt_i = os.path.basename(os.path.dirname(files[i]))
             pair_res = checkEquivalence(files[0], files[i])
+            TotalSolverCalls += len(engine.solvingTime)
+            TotalSolvingTime += sum(engine.solvingTime)
             func_res.add(pair_res)
             # logger.info(f"Comparing {files[0]} and {files[i]}")
             # logger.info(pair_res)
@@ -189,6 +193,8 @@ if __name__ == "__main__":
                 logger.warning(f"Non-equivalence detected between {opt_0} and {opt_i}")
 
         logger.info(func_res)
+        logger.info(f"Total solving time: {TotalSolvingTime}")
+        logger.info(f"Total solver calls: {TotalSolverCalls}")
         if engine.useTrivialCache:
             logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
             logger.info(f"trivial Cache miss cnt: {engine.trivialCache.misscnt}")
