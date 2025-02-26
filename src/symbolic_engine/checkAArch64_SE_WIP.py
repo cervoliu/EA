@@ -471,6 +471,24 @@ class symbolic_engine:
         res = self.ctx.simplify(ast, solver=True)
         debug_print(f"After simplifying ast: {res}")
         return res
+    
+    def checkRedundant(self, cond) -> bool:
+        """ Using redundant cache to check whether `cond` is SAT.
+        Returns True if cond is satisfiable, otherwise False.
+        Note: `cond` is usually a path condition.
+        """
+        cond = self.simplifyAstNode(cond)
+        has, sat = self.redundantCache.get(cond)
+        if has:
+            self.logger.info(f"Redundant cache hit: {sat}")
+            return sat
+        else:
+            self.logger.info("Redundant cache miss.")
+            _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
+            sat = True if status == SOLVER_STATE.SAT else False
+            self.solvingTime.append(solvingTime)
+            self.redundantCache.put(cond, sat)
+            return sat
 
     def seed_emulate(self):
         """
@@ -756,7 +774,7 @@ class symbolic_engine:
             if self.useUnsatCoreCache:
                 for core in self.unsatCoreCache:
                     if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
-                        self.logger.info(f"Found unsat core. skip solving.")
+                        self.logger.info(f"Unsat core cache hit.")
                         self.unsatCoreHitCnt += 1
                         return False, None
                 self.logger.info(f"Unsat core cache miss.")
@@ -766,11 +784,13 @@ class symbolic_engine:
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
-                res, model = self.trivialCache.get(constraint)
-                if res:
-                    if self.verbose:
-                        self.logger.info(f"Use trivial cache to get the model {model}.")
-                    return True, model
+                has, model = self.trivialCache.get(constraint)
+                if has:
+                    sat = False if model is None else True
+                    self.logger.info(f"Trivial cache hit: {sat}")
+                    return sat, model
+                else:
+                    self.logger.info("Trivial cache miss.")
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
@@ -787,7 +807,7 @@ class symbolic_engine:
             flag, returnModel = False, None
             
             if status == SOLVER_STATE.SAT:
-                if not model:
+                if model == {}:
                     self.logger.info("Any value can satisfy this constraint.")
                 else:
                     self.logger.info(f"Sat model: {model}.")
@@ -848,14 +868,7 @@ class symbolic_engine:
                     # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
                     if self.useRedundantCache:
                         cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        cond = self.simplifyAstNode(cond)
-                        has, sat = self.redundantCache.get(cond)
-                        if has:
-                            if not sat: continue
-                        else:
-                            sat = self.ctx.isSat(cond)
-                            self.redundantCache.put(cond, sat)
-                            if not sat: continue
+                        if self.checkRedundant(cond): continue
 
                     res, model = solve([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
                     if res:
@@ -877,14 +890,7 @@ class symbolic_engine:
                         continue
                     if self.useRedundantCache:
                         cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        cond = self.simplifyAstNode(cond)
-                        has, sat = self.redundantCache.get(cond)
-                        if has:
-                            if not sat: continue
-                        else:
-                            sat = self.ctx.isSat(cond)
-                            self.redundantCache.put(cond, sat)
-                            if not sat: continue
+                        if self.checkRedundant(cond): continue
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
                     res, model = solve([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     if res:
@@ -903,14 +909,7 @@ class symbolic_engine:
                         continue
                     pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
                     if self.useRedundantCache:
-                        cond = self.simplifyAstNode(pathCrossConstraint)
-                        has, sat = self.redundantCache.get(cond)
-                        if has:
-                            if not sat: continue
-                        else:
-                            sat = self.ctx.isSat(cond)
-                            self.redundantCache.put(cond, sat)
-                            if not sat: continue
+                        if self.checkRedundant(pathCrossConstraint): continue
                     pathCross, pathCrossModel = solve([pathCond1, pathCond2] + self.preCond)
                     # First solve a total model
                     if pathCross:
@@ -1010,7 +1009,7 @@ if __name__ == "__main__":
     # engine.enableUnsatCoreCache()
     # engine.enableTrivialCache()
     # engine.enableRedundantCache()
-    engine.checkMode = engine.CHECKMODE.PERBYTE
+    engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
     asmFile1 = f"{prefix}/gcc_o0/strspn.s"
     asmFile2 = f"{prefix}/clang_o1/strspn.s"
