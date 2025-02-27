@@ -70,6 +70,7 @@ class symbolic_engine:
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
+        self.useSimplify = args.get('useSimplify', True)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.verbose = args.get('verbose', False)
         self.startAddr = args.get('text', DEF_TEXT_ADDR)
@@ -166,6 +167,14 @@ class symbolic_engine:
     def disableUnsatCoreCache(self):
         self.logger.info(f"Disable unsat core cache.")
         self.useUnsatCoreCache = False
+
+    def enableSimplify(self):
+        self.logger.info(f"Globally enable simplify.")
+        self.useSimplify = True
+    
+    def disableSimplify(self):
+        self.logger.info(f"Globally disable simplify.")
+        self.useSimplify = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -477,7 +486,8 @@ class symbolic_engine:
         Returns True if cond is satisfiable, otherwise False.
         Note: `cond` is usually a path condition.
         """
-        cond = self.simplifyAstNode(cond)
+        if self.useSimplify:
+            cond = self.simplifyAstNode(cond)
         has, sat = self.redundantCache.get(cond)
         if has:
             self.logger.info(f"Redundant cache hit: {sat}")
@@ -485,6 +495,8 @@ class symbolic_engine:
         else:
             self.logger.info("Redundant cache miss.")
             _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
+            if status == SOLVER_STATE.TIMEOUT:
+                raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
             sat = True if status == SOLVER_STATE.SAT else False
             self.solvingTime.append(solvingTime)
             self.redundantCache.put(cond, sat)
@@ -628,9 +640,11 @@ class symbolic_engine:
                         if constraintHash not in visitedBranches:
                             visitedBranches.add(constraintHash)
                             debug_print(f"Asking seed constraint {constraint}...")
-                            models = self.ctx.getModel(constraint)
-                            debug_print(f"Done seed model solving... Model: {models}")
-                            seed = self.regular_model(models)
+                            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+                            if status == SOLVER_STATE.TIMEOUT:
+                                raise TimeoutError(f"Timeout {solvingTime}ms for seed generation.")
+                            debug_print(f"Done seed model solving... Model: {model}")
+                            seed = self.regular_model(model)
                             if seed:
                                 inputs.append(seed)
                 # endfor
@@ -679,7 +693,7 @@ class symbolic_engine:
             dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]
             constraint = constraint = ast.land(dummy + self.preCond)
             debug_print(f"Asking precondition constraint {constraint}...")
-            model, status, _ = self.ctx.getModel(constraint, status=True)
+            model, status, _ = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             debug_print(f"Done precondition init model solving... Model: {model}")
             if status == SOLVER_STATE.SAT:
                 seed = self.regular_model(model)
@@ -691,6 +705,7 @@ class symbolic_engine:
                 return []
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Solving precondition in {self.preCondFile} timed out. Using default seed.")
+                raise TimeoutError(f"Timeout {self.solverTimeout}s for precondition generation.")
 
         return init_seed
 
@@ -772,6 +787,8 @@ class symbolic_engine:
 
         def solve(constraintList) -> Tuple[bool, dict]:
             if self.useUnsatCoreCache:
+                if self.useSimplify:
+                    constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
                 for core in self.unsatCoreCache:
                     if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
                         self.logger.info(f"Unsat core cache hit.")
@@ -784,6 +801,8 @@ class symbolic_engine:
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
+                if self.useSimplify:
+                    constraint = self.simplifyAstNode(constraint)
                 has, model = self.trivialCache.get(constraint)
                 if has:
                     sat = False if model is None else True
@@ -816,6 +835,7 @@ class symbolic_engine:
                 flag, returnModel = True, model
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Timeout for this solving task. {unsound_msg}")
+                raise TimeoutError(f"Timeout for this solving task. {constraintList}")
                 # print(f"The timeout Smt is:\n{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint), assert_=True)}")
                 timeoutCnt += 1
             elif status == SOLVER_STATE.UNKNOWN:
@@ -961,14 +981,14 @@ class symbolic_engine:
         self.clearAllRecord()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
-        start = time.time()
+        start = time.perf_counter()
         self.logger.info(f"==== Concolic executing {path1} ====")
         result_code1 = self.symbolicExecution(path1)
         self.clearAllRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
-        end = time.time()
+        end = time.perf_counter()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
         if cexPath and not result:
@@ -1001,20 +1021,18 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-mixed/strspn"
+    prefix = "/home/cervol/EA/data/newlib-clean/bsearch"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
+    engine.disableSimplify()
     # engine.enableUnsatCoreCache()
     # engine.enableTrivialCache()
     # engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/strspn.s"
-    asmFile2 = f"{prefix}/clang_o1/strspn.s"
-    asmFile3 = f"{prefix}/clang_o2/strspn.s"
+    asmFile1 = f"{prefix}/gcc_o0/bsearch.s"
+    asmFile2 = f"{prefix}/gcc_o1/bsearch.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
-
-    engine.check2AsmEquivalence(asmFile1, asmFile3)

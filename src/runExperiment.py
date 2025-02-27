@@ -17,15 +17,20 @@ parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
+parser.add_argument('--Simplify', '-S', action='store_true', help='Globally enable simplify. (default off). Note: `-S` requires the solver to be z3.')
+parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
 
 args = parser.parse_args()
 
 global_timeout = 60 # in seconds
 log_path = "/home/cervol/EA/experiment/"
-base_path = "/home/cervol/EA/data/smallset/" # Path to our benchmark data
+# base_path = "/home/cervol/EA/data/smallset/" # Path to our benchmark data
+base_path = "/home/cervol/EA/data/newlib-mixed/"
+# base_path = "/home/cervol/EA/data/superoptimization/"
 if not os.path.exists(log_path):
     os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
+saveDir = f"{log_path}/{timestamp}{args.pathSuffix}"
 logger = logging.getLogger(__name__)
 engine: symbolic_engine = None
 
@@ -36,23 +41,23 @@ def resetEngine(func_name):
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache)
-    if not os.path.exists(f"{log_path}/{timestamp}/{func_name}"):
-        os.makedirs(f"{log_path}/{timestamp}/{func_name}")
-    logFile = f"{log_path}/{timestamp}/{func_name}/engine.log"
+    if not os.path.exists(f"{saveDir}/{func_name}"):
+        os.makedirs(f"{saveDir}/{func_name}")
+    logFile = f"{saveDir}/{func_name}/engine.log"
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     engine.setSolver("z3")
     engine.setSolverTimeOut(global_timeout * 1000)
     engine.enableStackArray()
-    engine.setCheckMode(engine.CHECKMODE.PERBYTE)
+    engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.setBound(4)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
 
 def setLogger():
     logger.setLevel(logging.DEBUG)
-    if not os.path.exists(f"{log_path}/{timestamp}"):
-        os.makedirs(f"{log_path}/{timestamp}")
-    logFile = f"{log_path}/{timestamp}/overall.log"
+    if not os.path.exists(f"{saveDir}"):
+        os.makedirs(f"{saveDir}")
+    logFile = f"{saveDir}/overall.log"
     logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
     for handler in logger.handlers:
@@ -99,8 +104,8 @@ class CheckResultAggregator:
         # Only collect runtime for equivalence checks that completed successfully.
         if result.status in (CheckStatus.EQUIV, CheckStatus.INEQUIV):
             self.runtimes.append(result.runtime)
-        elif result.status == CheckStatus.TIMEOUT:
-            self.runtimes.append(global_timeout)
+        # elif result.status == CheckStatus.TIMEOUT:
+        #     self.runtimes.append(global_timeout)
 
     def stats(self):
         if self.runtimes:
@@ -138,7 +143,7 @@ def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
         equivalence, _ = func_timeout(global_timeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
         runtime = time.time() - start
         return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV, runtime)
-    except FunctionTimedOut:
+    except (FunctionTimedOut, TimeoutError):
         return CheckResult(CheckStatus.TIMEOUT)
     except Exception as e:
         return CheckResult(CheckStatus.ERROR, message=str(e))
@@ -206,4 +211,6 @@ if __name__ == "__main__":
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreMissCnt}")
         logger.info("")
         engine.logger.info(func_res)
-        
+
+        # exit(0)
+        #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

@@ -8,23 +8,44 @@
 - [ ] Constraint Model Recycling
 - [ ] Consistent/Global Cache
 
+-----------------------------------------------------------------
+
+###  Feb 27 TODO:
+- [x] 新增一个全局是否开 simpilify 的 useSimplify 参数 （20 min 之后 push），在 log 中打印是否开启
+
+- 跑实验(*小心空转*)
+  - 几乎全量数据集: 去除所有无优化中含有 timeout 或 error 的函数
+  - 参数顺序
+    1. 无优化
+    2. -tc
+    3. -uc
+    4. -rc
+
+- 处理数据以及统计(并行):
+  - 支持 增量式 更新统计
+  - 统计指标
+    - 总的不 error 的 check 的个数
+    - timeout 个数
+    - 非 timeout 的 check 的 平均时间
+    - 非 timeout 的 check 的 solver 平均时间
+    - ...
+  - 绘制一个神奇的对比图，横坐标是函数，纵坐标是比值
+
+-----------------------------------------------------------------
+
 后两者的 assumption: 调用一次 SMT solver 时间 >> 遍历 cache 的普通处理
 
 dataset:
 
-- [] 参数构造
-  - [] 编译器（clang）参数
-    + [] 二进制 level 文献[1-5] [3]的部分数据集基于超级优化STOKE中搜索的结果作为等价性验证的benchmark 
+- [x] 参数构造
+  - [x] 编译器（clang）参数
+    + [x] 二进制 level 文献[1-5] [3]的部分数据集基于超级优化STOKE中搜索的结果作为等价性验证的benchmark 
       常基于不同编译器选项获得不同二进制对进行验证 如O0/O3
-    + [] 整理一下，formal 
-  - [] 超级优化搜索中的 cases
+    + [x] 整理一下，formal 
+  - [x] 超级优化搜索中的 cases
 - [] 看一下 timeout 的 case 是否能解
 - [] memcpy 的 2 个 case
 - [] trivial cache 实验
-
-有空之后再做的:
-
-- [x] dup
 
 ### 实验数据记录
 
@@ -33,6 +54,7 @@ dataset:
 - 调用 solve 的次数，实际调用 SMT check 的次数
 - dump 参数
 - ...
+
 
 
 ### class smtCache
