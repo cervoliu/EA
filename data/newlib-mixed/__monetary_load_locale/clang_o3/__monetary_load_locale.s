@@ -1,2 +1,0 @@
-__monetary_load_locale:
-ret

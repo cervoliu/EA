@@ -1,2 +1,0 @@
-__sfp_lock_acquire:
-ret

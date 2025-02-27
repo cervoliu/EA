@@ -1,2 +1,0 @@
-__sfp_lock_release:
-ret

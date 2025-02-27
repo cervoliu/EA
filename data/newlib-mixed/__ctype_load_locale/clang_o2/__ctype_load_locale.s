@@ -1,2 +1,0 @@
-__ctype_load_locale:
-ret
