@@ -1,0 +1,2 @@
+__messages_load_locale:
+ret
