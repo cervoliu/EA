@@ -17,20 +17,25 @@ parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
-parser.add_argument('--Simplify', '-S', action='store_true', help='Globally enable simplify. (default off). Note: `-S` requires the solver to be z3.')
+parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off). Note: `-ds` requires the solver to be z3.')
 parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
+parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
 
 args = parser.parse_args()
 
 global_timeout = 60 # in seconds
 log_path = "/home/cervol/EA/experiment/"
-# base_path = "/home/cervol/EA/data/smallset/" # Path to our benchmark data
-base_path = "/home/cervol/EA/data/newlib-mixed/"
+base_path = "/home/cervol/EA/data/newlib-clean/"
+
+include_files = set()
+# include_files = set({"dbm_nextkey"})
+# base_path = "/home/cervol/EA/data/smallset/"
+# base_path = "/home/cervol/EA/data/newlib-mixed/"
 # base_path = "/home/cervol/EA/data/superoptimization/"
 if not os.path.exists(log_path):
     os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
-saveDir = f"{log_path}/{timestamp}{args.pathSuffix}"
+saveDir = f"{log_path}/{timestamp}-{args.pathSuffix}"
 logger = logging.getLogger(__name__)
 engine: symbolic_engine = None
 
@@ -40,7 +45,8 @@ def resetEngine(func_name):
                              pathProjection=args.pathProjection,
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
-                             useUnsatCoreCache=args.unsatCoreCache)
+                             useUnsatCoreCache=args.unsatCoreCache,
+                             useSimplify=not args.disableSimplify)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -73,6 +79,8 @@ def setLogger():
         logger.info("Redundant cache: enabled")
     if args.unsatCoreCache:
         logger.info("Unsat core cache: enabled")
+    if not args.disableSimplify:
+        logger.info("Simplify: enabled")
     logger.info("Equivalence checking bound: %d", args.bound)
 
 class CheckStatus(Enum):
@@ -81,70 +89,77 @@ class CheckStatus(Enum):
     TIMEOUT = auto()
     ERROR = auto()
 class CheckResult:
-    def __init__(self, status: CheckStatus, runtime: float = 0.0, message: str = ""):
+    def __init__(self, status: CheckStatus, runtime: float = 0.0, solvertime: float = 0.0, solvercalls: int = 0, message: str = ""):
         self.status = status
         self.runtime = runtime
+        self.solvertime = solvertime
+        self.solvercalls = solvercalls
         self.message = message
 
     def __str__(self):
         if self.status == CheckStatus.TIMEOUT:
-            return "Result: TIMEOUT"
+            return f"Result: TIMEOUT: {self.message}"
         elif self.status == CheckStatus.ERROR:
             return f"Result: ERROR: {self.message}"
         else:
-            return f"Result: status={self.status.name}, runtime={self.runtime}"
+            return f"Result: status={self.status.name}, runtime={self.runtime}, solvertime={self.solvertime}, solvercalls={self.solvercalls}"
         
 class CheckResultAggregator:
     def __init__(self):
         self.counts = {status: 0 for status in CheckStatus}
         self.runtimes = []
+        self.solvertimes = []
+        self.solvercalls = 0
 
     def add(self, result: CheckResult):
         self.counts[result.status] += 1
         # Only collect runtime for equivalence checks that completed successfully.
         if result.status in (CheckStatus.EQUIV, CheckStatus.INEQUIV):
             self.runtimes.append(result.runtime)
-        # elif result.status == CheckStatus.TIMEOUT:
-        #     self.runtimes.append(global_timeout)
+            self.solvertimes.append(result.solvertime)
+            self.solvercalls += result.solvercalls
 
-    def stats(self):
-        if self.runtimes:
-            total_runtime = sum(self.runtimes)
-            mean_runtime = sum(self.runtimes) / len(self.runtimes)
-            median_runtime = sorted(self.runtimes)[len(self.runtimes) // 2]
-            min_runtime = min(self.runtimes)
-            max_runtime = max(self.runtimes)
-        else:
-            total_runtime = mean_runtime = median_runtime = min_runtime = max_runtime = 0.0
+    def stats(self, timelist: list):
+        n = len(timelist)
+        if n == 0:
+            return {
+                "total": 0,
+                "mean": 0,
+                "median": 0,
+                "min": 0,
+                "max": 0,
+            }
         return {
-            "counts": {status.name: count for status, count in self.counts.items()},
-            "total_runtime": total_runtime,
-            "mean_runtime": mean_runtime,
-            "median_runtime" : median_runtime,
-            "min_runtime": min_runtime,
-            "max_runtime": max_runtime,
+            "total": sum(timelist),
+            "mean": sum(timelist) / n,
+            "median" : sorted(timelist)[n // 2],
+            "min": min(timelist),
+            "max": max(timelist),
         }
 
     def __str__(self):
-        s = self.stats()
-        return (
-            f"Counts: {s['counts']}\n"
-            f"Total runtime: {s['total_runtime']:.2f} sec, "
-            f"Mean runtime: {s['mean_runtime']:.2f} sec, "
-            f"Median runtime: {s['median_runtime']:.2f} sec, "
-            f"Min runtime: {s['min_runtime']:.2f} sec, "
-            f"Max runtime: {s['max_runtime']:.2f} sec"
-        )
+        countTable = {status.name: count for status, count in self.counts.items()}
+        return f"Counts: {countTable}\n" + \
+               f"Runtimes: {self.runtimes}\n" + \
+               f"Runtime Stats: {self.stats(self.runtimes)}\n" + \
+               f"Solver times: {self.solvertimes}\n" + \
+               f"Solver time Stats: {self.stats(self.solvertimes)}\n" + \
+               f"Total solver calls: {self.solvercalls}"
 
 def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
     """Wrapper to run the equivalence check."""
     try:
-        start = time.time()
         equivalence, _ = func_timeout(global_timeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
-        runtime = time.time() - start
-        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV, runtime)
-    except (FunctionTimedOut, TimeoutError):
-        return CheckResult(CheckStatus.TIMEOUT)
+        runtime = engine.checkTime
+        solvertime = sum(engine.solvingTime) / 1000 # ms to s
+        solvercalls = len(engine.solvingTime)
+        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV, runtime=runtime, solvertime=solvertime, solvercalls=solvercalls)
+    except (FunctionTimedOut, TimeoutError) as e:
+        if isinstance(e, FunctionTimedOut):
+            timeoutReason = "engine timeout"
+        elif isinstance(e, TimeoutError):
+            timeoutReason = "solver timeout"
+        return CheckResult(CheckStatus.TIMEOUT, message=timeoutReason)
     except Exception as e:
         return CheckResult(CheckStatus.ERROR, message=str(e))
 
@@ -155,6 +170,9 @@ if __name__ == "__main__":
 
     # Get all immediate subdirectories (function names)
     func_dirs = [d for d in os.listdir(base_path)]
+
+    if include_files:
+        func_dirs = include_files
     
     for func_name in func_dirs:
         logger.info(f"Checking function {func_name}")
@@ -162,44 +180,46 @@ if __name__ == "__main__":
 
         files = []
         func_path = os.path.join(base_path, func_name)
-        # Check each option directory
+        # Check each version directory
         for opt in os.listdir(func_path):
-            opt_path = os.path.join(func_path, opt)
-            asm_file = os.path.join(opt_path, f"{func_name}.s")
+            ver_path = os.path.join(func_path, opt)
+            asm_file = os.path.join(ver_path, f"{func_name}.s")
             if os.path.exists(asm_file):
                 files.append(asm_file)
 
         func_res = CheckResultAggregator()
 
-        # Ensure the file from the "gcc_o0" option is first in the list
-        for idx, file in enumerate(files):
-            if os.path.basename(os.path.dirname(file)) == "gcc_o0":
-                files[0], files[idx] = files[idx], files[0]
-                break
-
-        TotalSolvingTime, TotalSolverCalls = 0, 0
-
-        for i in range(1, len(files)):
-            opt_0 = os.path.basename(os.path.dirname(files[0]))
-            opt_i = os.path.basename(os.path.dirname(files[i]))
-            pair_res = checkEquivalence(files[0], files[i])
-            TotalSolverCalls += len(engine.solvingTime)
-            TotalSolvingTime += sum(engine.solvingTime)
+        def check(i, j):
+            ver_i= os.path.basename(os.path.dirname(files[i]))
+            ver_j = os.path.basename(os.path.dirname(files[j]))
+            pair_res = checkEquivalence(files[i], files[j])
             func_res.add(pair_res)
-            # logger.info(f"Comparing {files[0]} and {files[i]}")
-            # logger.info(pair_res)
-            engine.logger.info(f"Comparing {opt_0} and {opt_i}")
+            engine.logger.info(f"Comparing {ver_i} and {ver_j}")
             engine.logger.info(pair_res)
             if pair_res.status == CheckStatus.TIMEOUT:
-                logger.warning(f"Timeout when comparing {opt_0} and {opt_i}")
+                logger.warning(f"Timeout when comparing {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.ERROR:
-                logger.error(f"Error when comparing {opt_0} and {opt_i}: {pair_res.message}")
+                logger.error(f"Error when comparing {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.INEQUIV:
-                logger.warning(f"Non-equivalence detected between {opt_0} and {opt_i}")
+                logger.warning(f"Non-equivalence detected between {ver_i} and {ver_j}")
 
+        if args.allPairs:
+            for i in range(0, len(files)):
+                for j in range(i + 1, len(files)):
+                    check(i, j)
+        else:
+            # Ensure the file from the "gcc_o0" option is first in the list
+            for idx, file in enumerate(files):
+                if os.path.basename(os.path.dirname(file)) == "gcc_o0":
+                    files[0], files[idx] = files[idx], files[0]
+                    break
+
+            for i in range(1, len(files)):
+                check(0, i)
+        
+        engine.symbolicExecution.cache_clear()
+        engine.logger.info(func_res)
         logger.info(func_res)
-        logger.info(f"Total solving time: {TotalSolvingTime}")
-        logger.info(f"Total solver calls: {TotalSolverCalls}")
         if engine.useTrivialCache:
             logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
             logger.info(f"trivial Cache miss cnt: {engine.trivialCache.misscnt}")
@@ -210,7 +230,5 @@ if __name__ == "__main__":
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreHitCnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreMissCnt}")
         logger.info("")
-        engine.logger.info(func_res)
 
-        # exit(0)
         #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

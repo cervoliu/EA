@@ -11,10 +11,10 @@
 -----------------------------------------------------------------
 
 ###  Feb 27 TODO:
-- [x] 新增一个全局是否开 simpilify 的 useSimplify 参数 （20 min 之后 push），在 log 中打印是否开启
+- [x] 新增一个全局是否开 simpilify 的 useSimplify 参数，在 log 中打印是否开启
 
 - 跑实验(*小心空转*)
-  - 几乎全量数据集: 去除所有无优化中含有 timeout 或 error 的函数
+  - 数据集 clean: 去除 full 中所有无优化中含有 timeout 或 error 的函数
   - 参数顺序
     1. 无优化
     2. -tc
@@ -32,6 +32,18 @@
   - 绘制一个神奇的对比图，横坐标是函数，纵坐标是比值
 
 -----------------------------------------------------------------
+
+### Feb 28 TODO:
+
+- 重写 cache，重测 -uc
+
+- 统计指标
+  - 基于 runtime 统计的 加速的 case 的个数(better case cnt)以及比例(better case rate), 未加速的 case 个数(worse case count)以及比例(worse case rate)
+  - runtime 和 solvertime 都需要统计:
+    - 加速比
+      - 在加速的 case 当中, 加速比 的 stats (speedup, speedup_solver)
+      - 所有 case 的 加速比 的 stats (speedratio, speedratio_solver)
+
 
 后两者的 assumption: 调用一次 SMT solver 时间 >> 遍历 cache 的普通处理
 

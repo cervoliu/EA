@@ -7,3 +7,4 @@ settings.json
 *.txt
 *log
 log*
+figures/

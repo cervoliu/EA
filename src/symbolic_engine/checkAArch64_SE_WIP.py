@@ -1,7 +1,7 @@
 from typing import Set, Tuple, Dict
 from triton import *
 from transformer import parse_formula_file
-from functools import reduce
+from functools import reduce, cache, cached_property
 from smtCache import SmtCache
 import logging
 import time
@@ -81,7 +81,7 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
-        self.unsatCoreCache = set()
+        self.unsatCoreCache = []
         self.unsatCoreHitCnt = 0
         self.unsatCoreMissCnt = 0
         # mem record
@@ -495,10 +495,11 @@ class symbolic_engine:
         else:
             self.logger.info("Redundant cache miss.")
             _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
+            self.solvingTime.append(solvingTime)
+
             if status == SOLVER_STATE.TIMEOUT:
                 raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
             sat = True if status == SOLVER_STATE.SAT else False
-            self.solvingTime.append(solvingTime)
             self.redundantCache.put(cond, sat)
             return sat
 
@@ -709,7 +710,7 @@ class symbolic_engine:
 
         return init_seed
 
-
+    @cache
     def symbolicExecution(self, path, tc_path=None):
         """Found every seed so that every branch will be taken."""
         # We start the execution with a random value where x0 is 0x50000.
@@ -786,17 +787,6 @@ class symbolic_engine:
         oomCnt = 0
 
         def solve(constraintList) -> Tuple[bool, dict]:
-            if self.useUnsatCoreCache:
-                if self.useSimplify:
-                    constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
-                for core in self.unsatCoreCache:
-                    if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
-                        self.logger.info(f"Unsat core cache hit.")
-                        self.unsatCoreHitCnt += 1
-                        return False, None
-                self.logger.info(f"Unsat core cache miss.")
-                self.unsatCoreMissCnt += 1
-
             constraint = ast.land(constraintList)
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
@@ -810,6 +800,18 @@ class symbolic_engine:
                     return sat, model
                 else:
                     self.logger.info("Trivial cache miss.")
+
+            # Unsat Core Cache
+            if self.useUnsatCoreCache:
+                if self.useSimplify:
+                    constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
+                for core in self.unsatCoreCache:
+                    if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
+                        self.logger.info(f"Unsat core cache hit.")
+                        self.unsatCoreHitCnt += 1
+                        return False, None
+                self.logger.info(f"Unsat core cache miss.")
+                self.unsatCoreMissCnt += 1
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
@@ -840,14 +842,14 @@ class symbolic_engine:
                 timeoutCnt += 1
             elif status == SOLVER_STATE.UNKNOWN:
                 self.logger.warning(f"Unknown for this solving task. {unsound_msg}")
+                raise RuntimeError(f"Unknown for this solving task. {constraintList}")
                 unknownCnt += 1
             elif status == SOLVER_STATE.OUTOFMEM:
                 self.logger.warning(f"OOM for this solving task. {unsound_msg}")
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
-                    # TODO: core = [self.simplifyAstNode(expr) for expr in core]
-                    self.unsatCoreCache.add(frozenset(core))
+                    self.unsatCoreCache.append(core)
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
@@ -987,7 +989,12 @@ class symbolic_engine:
         self.clearAllRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2)
+        
+        time_before_check = time.perf_counter()
         result, model = self.checkResultEquivalence(result_code1, result_code2)
+        time_after_check = time.perf_counter()
+        self.checkTime = time_after_check - time_before_check
+
         end = time.perf_counter()
         runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
         self.logger.info(runningTimtStr)
@@ -1021,18 +1028,18 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-clean/bsearch"
+    prefix = "/home/cervol/EA/data/newlib-clean/wmemchr"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
-    engine.disableSimplify()
-    # engine.enableUnsatCoreCache()
+    # engine.disableSimplify()
+    engine.enableUnsatCoreCache()
     # engine.enableTrivialCache()
     # engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/bsearch.s"
-    asmFile2 = f"{prefix}/gcc_o1/bsearch.s"
+    asmFile1 = f"{prefix}/gcc_o0/wmemchr.s"
+    asmFile2 = f"{prefix}/gcc_o1/wmemchr.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
