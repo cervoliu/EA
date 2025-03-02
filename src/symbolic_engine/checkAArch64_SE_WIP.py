@@ -1,8 +1,9 @@
 from typing import Set, Tuple, Dict
 from triton import *
 from transformer import parse_formula_file
-from functools import reduce, cache, cached_property
+from functools import reduce, cache
 from smtCache import SmtCache
+from unsatCoreCache import UnsatCoreCache
 import logging
 import time
 import os
@@ -82,11 +83,9 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
-        self.unsatCoreCache = []
+        self.unsatCoreCache = UnsatCoreCache()
         self.pathRegCache = SmtCache()
         self.pathMemCache = SmtCache()
-        self.unsatCoreHitCnt = 0
-        self.unsatCoreMissCnt = 0
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -839,13 +838,10 @@ class symbolic_engine:
                 queryConstraintList = constraintList
                 if self.useSimplify:
                     constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
-                for core in self.unsatCoreCache:
-                    if all(any(expr.equalTo(c) for c in constraintList) for expr in core):
-                        self.logger.info(f"Unsat core cache hit.")
-                        self.unsatCoreHitCnt += 1
-                        return False, None
+                if self.unsatCoreCache.query(constraintList):
+                    self.logger.info(f"Unsat core cache hit.")
+                    return False, None
                 self.logger.info(f"Unsat core cache miss.")
-                self.unsatCoreMissCnt += 1
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
@@ -884,7 +880,7 @@ class symbolic_engine:
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
                     coreConstraint = [constraintList[i] for i in core]
-                    self.unsatCoreCache.append(coreConstraint)
+                    self.unsatCoreCache.put(coreConstraint)
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
@@ -1069,9 +1065,9 @@ class symbolic_engine:
             self.logger.info(f"Redundant cache hit : {self.redundantCache.hitcnt}")
             self.logger.info(f"Redundant cache miss: {self.redundantCache.misscnt}")
         if self.useUnsatCoreCache:
-            self.logger.info(f"Unsat core cache size : {len(self.unsatCoreCache)}")
-            self.logger.info(f"Unsat core cache hit : {self.unsatCoreHitCnt}")
-            self.logger.info(f"Unsat core cache miss: {self.unsatCoreMissCnt}")
+            self.logger.info(f"Unsat core cache size : {self.unsatCoreCache.size()}")
+            self.logger.info(f"Unsat core cache hit : {self.unsatCoreCache.hitcnt}")
+            self.logger.info(f"Unsat core cache miss: {self.unsatCoreCache.misscnt}")
         if self.usePathProjectionCache:
             self.logger.info(f"PathReg cache size : {self.pathRegCache.size()}")
             self.logger.info(f"PathReg cache hit : {self.pathRegCache.hitcnt}")

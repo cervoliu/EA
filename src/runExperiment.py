@@ -27,12 +27,16 @@ args = parser.parse_args()
 global_timeout = 60 # in seconds
 log_path = "/home/cervol/EA/experiment/"
 base_path = "/home/cervol/EA/data/newlib-clean/"
+# base_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
 # include_files = set({"dbm_nextkey"})
 # base_path = "/home/cervol/EA/data/newlib-mini/"
 # base_path = "/home/cervol/EA/data/newlib-mixed/"
 # base_path = "/home/cervol/EA/data/superoptimization/"
+include_files = set()
+# include_files = set({"__hi0bits"})
+
 if not os.path.exists(log_path):
     os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
@@ -230,8 +234,8 @@ if __name__ == "__main__":
             logger.info(f"redundant Cache hit cnt: {engine.redundantCache.hitcnt}")
             logger.info(f"redundant Cache miss cnt: {engine.redundantCache.misscnt}")
         if engine.useUnsatCoreCache:
-            logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreHitCnt}")
-            logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreMissCnt}")
+            logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreCache.hitcnt}")
+            logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreCache.misscnt}")
         if engine.usePathProjectionCache:
             logger.info(f"pathReg Cache hit cnt: {engine.pathRegCache.hitcnt}")
             logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
