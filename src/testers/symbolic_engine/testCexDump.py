@@ -77,6 +77,7 @@ class TestCexDump(unittest.TestCase):
         with open(self.cexDumpPath4, 'r') as f:
             result = json.load(f)
             self.assertEqual(len(result), 4)
+        self.engine.symbolicExecution.cache_clear()
         self.engine.setCasePerPath(1)
         self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
         self.assertTrue(os.path.isfile(self.cexDumpPath4))
@@ -93,6 +94,7 @@ class TestCexDump(unittest.TestCase):
             result = json.load(f)
             self.assertEqual(len(result), 4)
         specPath = f"{self.specDir}/csel_b.spec"
+        self.engine.symbolicExecution.cache_clear()
         self.engine.setPreCondFile(specPath)
         self.engine.symbolicExecution(asmFile1, tc_path=self.cexDumpPath4)
         self.assertTrue(os.path.isfile(self.cexDumpPath4))

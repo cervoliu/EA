@@ -293,16 +293,7 @@ class symbolic_engine:
 
     def postProcess_cex(self, cex, path1, path2):
         def exec_cex(path):
-            self.ctx.reset()
-            self.ctx.setSolver(self.solver)
-            self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
-            self.ctx.addCallback(CALLBACK.GET_CONCRETE_REGISTER_VALUE, self.readRegCallback)
-            self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
-            self.ctx.setMode(MODE.MEMORY_ARRAY, True)
-            if self.stackArray:
-                self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
-            self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
-            self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+            self.reset_engine()
             self.seed_ctxt(seed=cex)
             self.init_ctxt(path)
             self.clearAllRecord()
@@ -431,6 +422,18 @@ class symbolic_engine:
                 #     self.ctx.setConcreteRegisterValue(self.ctx.getRegister(k), v.getValue())
             # endif        
         # endfor
+
+    def reset_engine(self):
+        self.ctx.reset()
+        self.ctx.setSolver(self.solver)
+        self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+        self.ctx.addCallback(CALLBACK.GET_CONCRETE_REGISTER_VALUE, self.readRegCallback)
+        self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+        self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        if self.stackArray:
+            self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
 
     def symbolize_all_regs(self):
         blockNames = {"wsp"}
@@ -781,6 +784,10 @@ class symbolic_engine:
         if not result2:
             self.logger.warning("---- No execution result for file2. ----")
 
+        # reset context to keep symbolic variable not dead
+        self.reset_engine()
+        self.symbolize_all_regs()
+
         ast = self.ctx.getAstContext()
         timeoutCnt = 0
         unknownCnt = 0
@@ -966,6 +973,7 @@ class symbolic_engine:
                                     return False, pathCrossModel
                             # endfor
                             # NOTE: need extra cross examination for addr2
+                            # TODO: perbyte is buggy, since there maybe bytes that are out
                     # endif
                 # endfor
             # endfor
