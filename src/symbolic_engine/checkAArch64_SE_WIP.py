@@ -856,7 +856,8 @@ class symbolic_engine:
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
-                    self.unsatCoreCache.append(core)
+                    coreConstraint = [constraintList[i] for i in core]
+                    self.unsatCoreCache.append(coreConstraint)
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
