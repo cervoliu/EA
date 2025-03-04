@@ -3,7 +3,7 @@ import seaborn as sns
 import matplotlib.pyplot as plt
 import pandas as pd
 import numpy as np
-from readlog_new import LogEntry, parse_log_file
+from readlog import LogEntry, parse_log_file
 
 runtime_1 = []
 runtime_2 = []
@@ -47,19 +47,22 @@ def plot_bipartite(y, x, title):
     plt.grid(True)
     plt.savefig(f'{save_path}/{title}.png')
 
-save_path = "./figures/tc-rc-vs-none/"
+save_path = "./figures/uc-cacheSimp/"
 if not os.path.exists(save_path):
     os.makedirs(save_path)
 else:
     for file in os.listdir(save_path):
         os.remove(f"{save_path}/{file}")
 label1 = 'No Optimization'
-label2 = 'Trivial Cache + Redundant Cache'
+label2 = '-uc cacheSimp'
 
 # Example usage
 if __name__ == "__main__":
     result1 = parse_log_file("experiment/clean-60s-none/overall.log")
-    result2 = parse_log_file("experiment/clean-60s-tc-rc/overall.log")
+    result2 = parse_log_file("experiment/clean-60s-uc-cacheSimplify/overall.log")
+
+    result1 = sorted(result1, key=lambda x: x.function_name)
+    result2 = sorted(result2, key=lambda x: x.function_name)
 
     extract_dataFrame_from_results(result1, result2)
 

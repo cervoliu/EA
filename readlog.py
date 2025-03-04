@@ -29,6 +29,11 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
     solver_times_pattern = r"Solver times: (\[.*?\])"
     solver_time_stats_pattern = r"Solver time Stats: ({.*?})"
     total_solver_calls_pattern = r"Total solver calls: (\d+)"
+    unsat_core_hit_cnt_pattern = r"unsatCore Cache hit cnt: (\d+)"
+    unsat_core_miss_cnt_pattern = r"unsatCore Cache miss cnt: (\d+)"
+
+    total_hit_cnt = 0
+    total_miss_cnt = 0
 
     with open(file_path, 'r') as f:
         for line in f:
@@ -76,6 +81,21 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
                 current_entry.total_solver_calls = int(total_solver_calls_match.group(1))
                 continue
 
+            # 匹配unsat core cache命中次数
+            unsat_core_hit_cnt_match = re.search(unsat_core_hit_cnt_pattern, line)
+            if unsat_core_hit_cnt_match:
+                unsat_core_hit_cnt = int(unsat_core_hit_cnt_match.group(1))
+                total_hit_cnt += unsat_core_hit_cnt
+            
+            # 匹配unsat core cache未命中次数
+            unsat_core_miss_cnt_match = re.search(unsat_core_miss_cnt_pattern, line)
+            if unsat_core_miss_cnt_match:
+                unsat_core_miss_cnt = int(unsat_core_miss_cnt_match.group(1))
+                total_miss_cnt += unsat_core_miss_cnt
+
+    print(f"Total unsat core cache hit cnt: {total_hit_cnt}")
+    print(f"Total unsat core cache miss cnt: {total_miss_cnt}")
+
     # 添加最后一个条目
     if current_entry:
         results.append(current_entry)
@@ -83,6 +103,11 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
     return results
 
 def compare_results(res1: list[LogEntry], res2: list[LogEntry]):
+    print(len(res1), len(res2))
+    assert len(res1) == len(res2) and "log results not aligned"
+    res1 = sorted(res1, key=lambda x: x.function_name)
+    res2 = sorted(res2, key=lambda x: x.function_name)
+    error_case_cnt, timeout_case_cnt = 0, 0
     better_cnt, worse_cnt = 0, 0
     runtime_speedup, solvertime_speedup = [], []
     for entry1, entry2 in zip(res1, res2):
@@ -90,6 +115,8 @@ def compare_results(res1: list[LogEntry], res2: list[LogEntry]):
         
         hasError = entry1.counts['ERROR'] > 0 or entry2.counts['ERROR'] > 0
         hasTimeout = entry1.counts['TIMEOUT'] > 0 or entry2.counts['TIMEOUT'] > 0
+        error_case_cnt += hasError
+        timeout_case_cnt += hasTimeout
         if hasError or hasTimeout: continue
 
         runtime_mean_1 = entry1.runtime_stats['mean']
@@ -107,6 +134,8 @@ def compare_results(res1: list[LogEntry], res2: list[LogEntry]):
         if solvertime_mean_2 > 0:
             solvertime_speedup.append(solvertime_mean_1 / solvertime_mean_2)
     
+    print(f"Error cnt: {error_case_cnt}, rate: {error_case_cnt / len(res1)}")
+    print(f"Timeout cnt: {timeout_case_cnt}, rate: {timeout_case_cnt / len(res1)}")
     print(f"Better cnt: {better_cnt}, rate: {better_cnt / len(res1)}")
     print(f"Worse cnt: {worse_cnt}, rate: {worse_cnt / len(res1)}")
     print(f"Runtime Speedup mean: {sum(runtime_speedup) / len(runtime_speedup)}")
@@ -118,6 +147,6 @@ def compare_results(res1: list[LogEntry], res2: list[LogEntry]):
 
 if __name__ == "__main__":
     res1 = parse_log_file("experiment/clean-60s-none/overall.log")
-    res2 = parse_log_file("experiment/clean-60s-tc-rc/overall.log")
+    res2 = parse_log_file("experiment/clean-60s-uc-cacheSimplify/overall.log")
 
     compare_results(res1, res2)

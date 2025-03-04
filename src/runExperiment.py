@@ -218,6 +218,7 @@ if __name__ == "__main__":
                 check(0, i)
         
         engine.symbolicExecution.cache_clear()
+        engine.simplifyAstNode.cache_clear()
         engine.logger.info(func_res)
         logger.info(func_res)
         if engine.useTrivialCache:

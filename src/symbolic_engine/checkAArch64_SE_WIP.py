@@ -475,6 +475,7 @@ class symbolic_engine:
         if not self.preCond and self.preCondFile:
             self.setPreCondByFile()
 
+    @cache
     def simplifyAstNode(self, ast):
         if self.solver != SOLVER.Z3:
             self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
@@ -810,6 +811,7 @@ class symbolic_engine:
 
             # Unsat Core Cache
             if self.useUnsatCoreCache:
+                queryConstraintList = constraintList
                 if self.useSimplify:
                     constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
                 for core in self.unsatCoreCache:

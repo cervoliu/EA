@@ -9,6 +9,12 @@
 - [ ] Consistent/Global Cache
 
 -----------------------------------------------------------------
+###  Mar 4 TODO:
+- [] 新特性：path projection cache（-pc？）都假设第一个参数是不变的src program 然后check reg和check mem的时候cache二元组：(p, regast)和(p, memast)，如果在比较的时候发现这个二元组是和src program等价的那么循环可以直接continue（虽然算法里面写的是直接减掉 但是实现的话continue感觉实现方便一些）不过是不是要把二元组转化为公式p->regast然后再simp可能要打个问号
+- [] 分析uc超时的原因 
+- [] 分析所有实验的负优化案例 记录原因
+- [] 看一下去除运行时间小后的统计结果怎么样
+
 
 ###  Feb 27 TODO:
 - [x] 新增一个全局是否开 simpilify 的 useSimplify 参数，在 log 中打印是否开启
@@ -43,9 +49,6 @@
     - 加速比
       - 在加速的 case 当中, 加速比 的 stats (speedup, speedup_solver)
       - 所有 case 的 加速比 的 stats (speedratio, speedratio_solver)
-
-
-后两者的 assumption: 调用一次 SMT solver 时间 >> 遍历 cache 的普通处理
 
 dataset:
 
