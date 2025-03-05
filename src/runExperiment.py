@@ -18,6 +18,7 @@ parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable t
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
 parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off). Note: `-ds` requires the solver to be z3.')
+parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off). Note: `-pc` requires the solver to be z3.')
 parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
 
@@ -29,7 +30,7 @@ base_path = "/home/cervol/EA/data/newlib-clean/"
 
 include_files = set()
 # include_files = set({"dbm_nextkey"})
-# base_path = "/home/cervol/EA/data/smallset/"
+# base_path = "/home/cervol/EA/data/newlib-mini/"
 # base_path = "/home/cervol/EA/data/newlib-mixed/"
 # base_path = "/home/cervol/EA/data/superoptimization/"
 if not os.path.exists(log_path):
@@ -46,7 +47,8 @@ def resetEngine(func_name):
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,
-                             useSimplify=not args.disableSimplify)
+                             useSimplify=not args.disableSimplify,
+                             usePathProjectionCache=args.PathProjectionCache,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -230,6 +232,11 @@ if __name__ == "__main__":
         if engine.useUnsatCoreCache:
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreHitCnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreMissCnt}")
+        if engine.usePathProjectionCache:
+            logger.info(f"pathReg Cache hit cnt: {engine.pathRegCache.hitcnt}")
+            logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
+            logger.info(f"pathMem Cache hit cnt: {engine.pathMemCache.hitcnt}")
+            logger.info(f"pathMem Cache miss cnt: {engine.pathMemCache.misscnt}")
         logger.info("")
 
         #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

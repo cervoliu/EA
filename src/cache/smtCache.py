@@ -27,7 +27,7 @@ class SmtCache:
         self.hitcnt = 0
         self.misscnt = 0
 
-    def put(self, key, value) -> bool:
+    def put(self, key, value = True) -> bool:
         """
         Try to put a key-value pair into the cache, return `True`
         if the key is not in the cache. Otherwise, return `False`.

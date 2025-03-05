@@ -71,6 +71,7 @@ class symbolic_engine:
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
         self.useSimplify = args.get('useSimplify', True)
+        self.usePathProjectionCache = args.get('usePathProjectionCache', False)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.verbose = args.get('verbose', False)
         self.startAddr = args.get('text', DEF_TEXT_ADDR)
@@ -82,6 +83,8 @@ class symbolic_engine:
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
         self.unsatCoreCache = []
+        self.pathRegCache = SmtCache()
+        self.pathMemCache = SmtCache()
         self.unsatCoreHitCnt = 0
         self.unsatCoreMissCnt = 0
         # mem record
@@ -98,6 +101,11 @@ class symbolic_engine:
         self.setSolveMethod(args.get('solveMethod', 'empty'))
 
         self.solvingTime = []
+
+        ast = self.ctx.getAstContext()
+        REGITSIZE = self.ctx.getGprBitSize()
+        self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
+        self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -175,6 +183,14 @@ class symbolic_engine:
     def disableSimplify(self):
         self.logger.info(f"Globally disable simplify.")
         self.useSimplify = False
+
+    def enablePathProjectionCache(self):
+        self.logger.info(f"Enable path projection cache.")
+        self.usePathProjectionCache = True
+
+    def disablePathProjectionCache(self):
+        self.logger.info(f"Disable path projection cache.")
+        self.usePathProjectionCache = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -506,7 +522,16 @@ class symbolic_engine:
             sat = True if status == SOLVER_STATE.SAT else False
             self.redundantCache.put(cond, sat)
             return sat
-
+        
+    def checkPathProjection(self, cache, pathEffect) -> bool:
+        hit, _ = cache.get(pathEffect)
+        if hit:
+            self.logger.info(f"Path projection cache hit. Skip this path.")
+            return True
+        else:
+            self.logger.info("Path projection cache miss.")
+            return False
+        
     def seed_emulate(self):
         """
         Emulate one run. if self.checkMode is `WHOLEMEM`, 
@@ -890,10 +915,15 @@ class symbolic_engine:
             # endif
             # debug_print(f"Result 1: {result1}")
             # debug_print(f"Result 2: {result2}")
-            for res1 in register1:
-                for res2 in register2:
+            for res2 in register2:
+                res2Value, _, pathCond2 = res2
+                if self.usePathProjectionCache:
+                    pathReg2 = ast.lor([ast.lnot(pathCond2), self.dummyReg == res2Value])
+                    if self.useSimplify:
+                        pathReg2 = self.simplifyAstNode(pathReg2)
+                    if self.checkPathProjection(self.pathRegCache, pathReg2): continue
+                for res1 in register1:
                     res1Value, _, pathCond1 = res1
-                    res2Value, _, pathCond2 = res2
                     if res1Value.equalTo(res2Value):
                         continue
                     # (preCond && path1 && path2) && (resV1 != resV2)
@@ -906,6 +936,8 @@ class symbolic_engine:
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         return False, model
+                    elif self.usePathProjectionCache:
+                        self.pathRegCache.put(pathReg2)
                 # endfor
             # endfor
         else:
@@ -913,10 +945,15 @@ class symbolic_engine:
         
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
             self.logger.info("Checking whole memory equivalence.")
-            for res1 in result1:
-                for res2 in result2:
+            for res2 in result2:
+                _, memoryArray2, pathCond2 = res2
+                if self.usePathProjectionCache:
+                    pathMem2 = ast.lor([ast.lnot(pathCond2), self.dummyMem == memoryArray2])
+                    if self.useSimplify:
+                        pathMem2 = self.simplifyAstNode(pathMem2)
+                    if self.checkPathProjection(self.pathMemCache, pathMem2): continue
+                for res1 in result1:
                     _, memoryArray1, pathCond1 = res1
-                    _, memoryArray2, pathCond2 = res2
                     # when checkMode is WHOLEMEM, the memoryArray is an AstNode
                     if memoryArray1.equalTo(memoryArray2):
                         continue
@@ -928,9 +965,12 @@ class symbolic_engine:
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         return False, model
+                    elif self.usePathProjectionCache:
+                        self.pathMemCache.put(pathMem2)
                 # endfor
             # endfor
         elif self.checkMode == self.CHECKMODE.PERBYTE:
+            raise ValueError(f"[CheckResultEquivalence] Perbyte mode is unsound yet.")
             self.logger.info("Checking memory equivalence per byte.")
             for res1 in result1:
                 for res2 in result2:
@@ -1032,6 +1072,13 @@ class symbolic_engine:
             self.logger.info(f"Unsat core cache size : {len(self.unsatCoreCache)}")
             self.logger.info(f"Unsat core cache hit : {self.unsatCoreHitCnt}")
             self.logger.info(f"Unsat core cache miss: {self.unsatCoreMissCnt}")
+        if self.usePathProjectionCache:
+            self.logger.info(f"PathReg cache size : {self.pathRegCache.size()}")
+            self.logger.info(f"PathReg cache hit : {self.pathRegCache.hitcnt}")
+            self.logger.info(f"PathReg cache miss: {self.pathRegCache.misscnt}")
+            self.logger.info(f"PathMem cache size : {self.pathMemCache.size()}")
+            self.logger.info(f"PathMem cache hit : {self.pathMemCache.hitcnt}")
+            self.logger.info(f"PathMem cache miss: {self.pathMemCache.misscnt}")
         return result, model
     
 
@@ -1045,7 +1092,8 @@ if __name__ == "__main__":
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
     # engine.disableSimplify()
-    engine.enableUnsatCoreCache()
+    # engine.enableUnsatCoreCache()
+    # engine.enablePathProjectionCache()
     # engine.enableTrivialCache()
     # engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
