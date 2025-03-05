@@ -1,5 +1,7 @@
 import re
+import os
 import ast
+import pandas as pd
 
 class LogEntry:
     def __init__(self, function_name):
@@ -42,7 +44,10 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
             if func_match:
                 if current_entry:
                     results.append(current_entry)
-                current_entry = LogEntry(func_match.group(1))
+                func_name = func_match.group(1)
+                # rename 'nan' due to strange bug in excel
+                if func_name == "nan": func_name = "nan_"
+                current_entry = LogEntry(func_name)
                 continue
 
             # 匹配状态统计信息
@@ -145,8 +150,45 @@ def compare_results(res1: list[LogEntry], res2: list[LogEntry]):
     print(f"Solvertime Speedup max: {max(solvertime_speedup)}")
     print(f"Solvertime Speedup min: {min(solvertime_speedup)}")
 
-if __name__ == "__main__":
-    res1 = parse_log_file("experiment/clean-60s-none/overall.log")
-    res2 = parse_log_file("experiment/clean-60s-uc-cacheSimplify/overall.log")
+def save_to_excel(log_entries: list[LogEntry], name: str, excel_path: str = "runtime_details.xlsx"):
+    # 读取现有 Excel 或创建新 DataFrame
+    if os.path.exists(excel_path):
+        df = pd.read_excel(excel_path, index_col=0)
+    else:
+        df = pd.DataFrame()
 
-    compare_results(res1, res2)
+    def val(x: LogEntry):
+        if x.counts.get('ERROR', 0) > 0:
+            return "ERROR"
+        if x.counts.get('TIMEOUT', 0) > 0:
+            return "TIMEOUT"
+        return sum(x.runtimes)
+    # 提取数据
+    new_data = {entry.function_name: val(entry) for entry in log_entries}
+
+    # 处理 DataFrame
+    new_column = pd.Series(new_data, name=name)
+
+    if name in df.columns:
+        df[name] = new_column
+    else:
+        df = df.join(new_column, how="outer")
+
+    # 保存到 Excel
+    df.to_excel(excel_path)
+
+if __name__ == "__main__":
+    res_none = parse_log_file("experiment/clean-60s-none/overall.log")
+    res_tc = parse_log_file("experiment/clean-60s-tc/overall.log")
+    res_rc = parse_log_file("experiment/clean-60s-rc/overall.log")
+    res_uc = parse_log_file("experiment/clean-60s-uc-cacheSimplify/overall.log")
+    res_tc_rc = parse_log_file("experiment/clean-60s-tc-rc/overall.log")
+
+
+    save_to_excel(res_none, "clean-60s-none")
+    save_to_excel(res_tc, "clean-60s-tc")
+    save_to_excel(res_rc, "clean-60s-rc")
+    save_to_excel(res_uc, "clean-60s-uc-cacheSimplify")
+    save_to_excel(res_tc_rc, "clean-60s-tc-rc")
+
+    # compare_results(res_none, res_tc)
