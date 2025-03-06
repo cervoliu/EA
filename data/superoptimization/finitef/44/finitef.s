@@ -1,4 +1,4 @@
-fmul s8, s9, s9
-ngcs w10, wzr
+mov w8, 2139095040
+bics w8, w8, w9
 L0:
-cset w0, vc
+cset w0, ge

@@ -1,5 +1,4 @@
-mov w8, 2139095040
-fmov w9, s0
+tst w0, w1
+suqadd v0.2d, v0.2d
 L0:
-cmp w9, w8
-cset w0, eq
+csetm w0, hs

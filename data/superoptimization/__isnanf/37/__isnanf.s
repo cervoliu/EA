@@ -1,4 +1,6 @@
-mov w8, 2139095040
-negs w1, w8
 L0:
-cset w0, gt
+fmov w9, s0
+mov w8, -64
+cmp w9, w8
+cset w0, hi
+ret

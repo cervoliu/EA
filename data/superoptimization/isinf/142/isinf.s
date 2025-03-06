@@ -9,5 +9,6 @@ add w8, w9, w8
 sub w9, w10, w9
 orr w8, w9, w8
 asr w8, w8, 31
-add w0, w8, 1
+adds w0, w8, 1
 ret
+usubw2 v1.2d, v1.2d, v0.4s

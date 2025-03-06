@@ -1,5 +1,5 @@
-L0:
-mov w8, -4
+mov w8, 64
 fmov w9, s0
-adcs x1, x8, x9
-cset w0, hi
+ngcs w9, w8
+L0:
+cset w0, eq

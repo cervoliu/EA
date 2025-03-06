@@ -1,13 +1,7 @@
-L0:
-fmov x9, d0
+cmlt v0.8b, v0.8b, 0
 mov w8, -2146435072
-cmp w9, 0
-cset w10, ne
-orr w9, w9, w10
-add w8, w9, w8
-add w9, w10, w9
-mov w10, 2146435072
-orr w8, w9, w8
 asr w8, w8, 31
+fminnmp v1.2s, v0.2s, v0.2s
+L0:
+umlal v1.8h, v1.8b, v1.8b
 add w0, w8, 1
-ret

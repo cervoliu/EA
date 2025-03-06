@@ -1,5 +1,4 @@
-cmp w9, w9
-uqshrn v0.4h, v0.4s, lsr 4
-mov w8, -32
+fmax h0, h0, h0
+fmov w9, s0
+bics w0, w9, 2147483647
 L0:
-cset w0, vs

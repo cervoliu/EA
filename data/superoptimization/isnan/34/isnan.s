@@ -1,6 +1,6 @@
-mov w8, -7
-fmov x9, d0
 L0:
-negs w9, w8
-fminp v0.4s, v0.4s, v0.4s
-csetm w0, le
+fmov x9, d0
+cmn w9, 0
+cset w10, ne
+bfxil x9, x9, 31, 31
+cset w0, hi

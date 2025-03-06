@@ -1,5 +1,5 @@
-L0:
 mov w8, 2139095040
-fmov w9, s0
-cmp w9, w8
+umaxv h0, v0.4h
+cmp w1, w8
+L0:
 cset w0, eq

@@ -1,4 +1,4 @@
-mov w8, -16
+fmov w9, s0
 L0:
-ands w9, w8, 16
-csetm w0, mi
+bics w9, w9, 2147483647
+csetm w0, hi

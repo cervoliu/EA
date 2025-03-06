@@ -1,5 +1,4 @@
-fmaxnmp v0.2d, v8.2d, v9.2d
-mov w8, -16
-adcs wzr, w8, w1
+mov w8, 3
+sbcs w1, w8, wzr
 L0:
-cset w0, lt
+cset w0, ne

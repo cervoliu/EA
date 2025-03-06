@@ -1,7 +1,6 @@
-mov w8, 2146435072
-L0:
-fminnm h0, h0, h0
+fmaxp v0.4h, v0.4h, v0.4h
+sqsub v0.8b, v0.8b, v0.8b
 fmov x9, d0
-sbfiz x9, x9, 32, 31
-cmp w9, w8
-csetm w0, hi
+cmn w9, w9
+cset w0, ne
+L0:

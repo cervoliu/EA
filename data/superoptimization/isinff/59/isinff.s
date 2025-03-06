@@ -1,5 +1,4 @@
-mov w8, -24
+fneg s0, s0
+cmp w10, w8
 L0:
-fmov w9, s0
-cmp w9, w8
 csetm w0, eq

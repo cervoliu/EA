@@ -1,5 +1,4 @@
-mov w9, 12
-orr v8.4s, 64, 8
+fmov w8, s8
+bics w1, w8, w10
 L0:
-bics w1, w9, w9
-cset w0, vc
+cset w0, eq

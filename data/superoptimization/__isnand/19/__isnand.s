@@ -1,5 +1,6 @@
-fmov x9, d0
-eor w8, w9, 8
-sub w0, w8, w8
-uxtb w0, w0
 L0:
+mov w8, 2146435072
+fneg s0, s0
+fmov x9, d0
+tst w9, w8
+cset w0, hi

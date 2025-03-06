@@ -1,5 +1,5 @@
-mov w8, 7
-bics w9, w8, wzr
+mov w8, -2
+movn w0, 64
 L0:
-sqrshrn2 v0.8h, v0.4s, asr 4
-cset w0, gt
+bics wzr, w8, wzr
+cset w0, ne

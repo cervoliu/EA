@@ -1,5 +1,10 @@
-cmp w9, w1
-smulh x8, x0, x1
-sqdmulh v0.4h, v0.4h, v12.8h[5]
 L0:
-csetm w0, gt
+cset w10, ne
+fmov x9, d0
+mov w8, 2146435072
+cmn w9, 0
+ubfx x9, x9, 32, 31
+cmp w9, w8
+cset w0, hi
+ret
+cmge v0.8b, v0.8b, v0.8b

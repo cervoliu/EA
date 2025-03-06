@@ -1,5 +1,4 @@
-frsqrts h9, h0, h0
+fmov w9, s0
 L0:
-uqshrn2 v0.8h, v9.4s, lsr 5
-adcs x1, xzr, xzr
+adcs w1, wzr, w9
 cset w0, lo

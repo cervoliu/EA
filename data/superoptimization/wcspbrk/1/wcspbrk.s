@@ -1,14 +1,15 @@
 L0:
 ldr w8, [x0]
+cbz w8, L5
 ldr w9, [x1], 4
 b L2
 L1:
 ldr w8, [x0, 4]!
 cbz w8, L5
 L2:
-cbz w9, L5
-mov w11, w9
 mov x10, x1
+cbz w9, L1
+mov w11, w9
 L3:
 cmp w8, w11
 b.eq L4
@@ -19,3 +20,4 @@ L4:
 ret
 L5:
 mov x0, xzr
+ret

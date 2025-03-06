@@ -1,6 +1,5 @@
+mov w8, -24
+umov w1, v0.16b[3]
+negs w9, w8
 L0:
-mov w8, 2139095040
-fmov w9, s0
-ands w9, w9, 2147483647
-cset w0, hi
-ret
+cset w0, hs

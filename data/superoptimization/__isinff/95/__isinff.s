@@ -1,5 +1,4 @@
+fmulx v0.4s, v0.4s, v0.4s
+ngcs w9, w8
 L0:
-fmov w9, s0
-mov w8, 2139095040
-cmp w9, w8
-cset w0, eq
+cset w0, vs

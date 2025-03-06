@@ -1,5 +1,4 @@
-fmov w9, s0
-mov w8, 32
-sbcs x10, x8, xzr
-cset w0, vc
+fneg s8, s9
+bics w0, w8, w1
 L0:
+cset w0, vc

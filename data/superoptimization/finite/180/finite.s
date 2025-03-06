@@ -1,6 +1,5 @@
-sqshrn v8.2s, v0.2d, lsr 5
-mov w8, -4
-fminv h9, v0.8h
 L0:
+fmov x9, d0
+mov w8, -2146435072
 lsr w0, w8, 31
-frintz v0.8h, v8.8h
+ubfx x9, x9, 32, 31

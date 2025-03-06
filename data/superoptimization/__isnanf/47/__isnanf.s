@@ -1,4 +1,3 @@
-ands w1, w8, 128
-smnegl x0, w0, w0
+cmtst v0.4h, v0.4h, v0.4h
+mov w0, v0.4s[2]
 L0:
-csetm w0, hi

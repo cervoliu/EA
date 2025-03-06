@@ -1,6 +1,5 @@
-mov w8, -2
-fmov w9, s0
+mov w8, -32
+neg v0.8b, v0.8b
+cmp w8, w8
+cset w0, ne
 L0:
-sadalp d0, v0.2s
-cmp w9, w8
-cset w0, hi

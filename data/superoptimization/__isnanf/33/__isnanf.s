@@ -1,4 +1,5 @@
-srsra v0.16b, v0.16b, lsr 6
-tst w8, w8
 L0:
+mov w8, 2139095040
+fmov w9, s0
+cmp w8, w8
 cset w0, hi

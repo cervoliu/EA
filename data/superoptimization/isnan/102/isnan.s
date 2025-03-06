@@ -1,9 +1,9 @@
+shrn v0.2s, v0.2d, asr 7
+cmn w0, 0
+fmaxnmv h0, v0.8h
 L0:
-fmov x9, d0
-adrp x0, L0
-ubfx x9, x9, 32, 31
-mov w8, 2146435072
-cmp w9, w8
-cset w10, ne
-cset w0, pl
-orr w2, w9, w0
+cset w0, hi
+ret
+csetm w10, ne
+orr w9, w10, w10
+orr v0.2s, 64, lsl 8

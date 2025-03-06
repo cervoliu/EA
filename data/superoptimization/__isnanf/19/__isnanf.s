@@ -1,3 +1,4 @@
-fmov w9, s0
-ubfx x0, x9, 32, 10
+facge s0, s0, s0
+tst w0, w9
 L0:
+csetm w0, vs

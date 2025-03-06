@@ -1,4 +1,5 @@
-rev32 w9, w1
-negs x1, x9
+ssubl2 v0.8h, v0.16b, v0.16b
+cinv w1, w0, mi
+tst w9, w9
 L0:
-cset w0, ne
+cset w0, hi

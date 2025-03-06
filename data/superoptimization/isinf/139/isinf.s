@@ -1,14 +1,10 @@
-L0:
-fmov x9, d0
-mov w8, -2146435072
-cmp w9, 0
-rbit v1.8b, v0.8b
-cset w10, ne
-orr w9, w9, w10
 mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
+fcmle v1.4h, v0.4h, 0
+fminnmp v0.4h, v0.4h, v1.4h
+fabd h0, h0, h1
+mov w8, -2146435072
+adds w9, w10, w8
+L0:
 asr w8, w8, 31
+add w2, w9, w8
 add w0, w8, 1
-ret

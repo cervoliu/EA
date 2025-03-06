@@ -8,6 +8,5 @@ cmp x2, x8
 csel x0, x2, xzr, lo
 ret
 L2:
-cmp x1, 0
-ldpsw x1, x9, [x2]
+csel x0, xzr, x0, eq
 ret

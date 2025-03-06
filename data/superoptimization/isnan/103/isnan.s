@@ -1,7 +1,6 @@
-fneg h0, h0
-mov w8, 64
-dup v0.2s, v0.4s[3]
-fmov x9, d0
 L0:
-ngcs w9, w8
+fmov x9, d0
+cmn w9, 7
 csetm w0, hi
+sabdl2 v0.4s, v0.8h, v0.8h
+sxtl v0.4s, v0.4h

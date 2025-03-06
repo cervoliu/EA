@@ -1,3 +1,5 @@
-cmp w1, w8
+mov w8, 32
 L0:
-csetm w0, lt
+fmov w9, s0
+cmp w9, w8
+csetm w0, eq

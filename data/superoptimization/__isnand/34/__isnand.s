@@ -1,8 +1,6 @@
+facge s0, s0, s0
 L0:
-fmov x9, d0
 mov w8, 2146435072
-ubfx x9, x9, 7, 31
-cmp w9, 0
-cset w10, ne
-cmp w9, w8
-cset w0, hi
+smaxp v0.4h, v0.4h, v0.4h
+cmp w8, w8
+cset w0, gt

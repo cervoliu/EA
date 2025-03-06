@@ -1,3 +1,5 @@
-bics x9, x9, -64
+mov w8, 2139095040
+and w9, w1, 3
+cmp w1, w8
 L0:
-cset w0, hi
+csetm w0, eq

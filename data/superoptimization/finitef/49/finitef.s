@@ -1,4 +1,4 @@
-bics w0, wzr, wzr
-faddp v9.2d, v0.2d, v0.2d
-cset w0, le
+mov w8, 8
+adcs w1, w8, w9
 L0:
+cset w0, ne

@@ -1,6 +1,5 @@
-L0:
-fmov x9, d0
-mov w8, -1
+mov w8, -24
 lsr w0, w8, 31
-rbit w8, w8
-add w10, w9, w8
+csinv x2, x1, x0, vs
+fminnmp v9.2d, v0.2d, v0.2d
+L0:

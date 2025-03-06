@@ -1,9 +1,8 @@
 L0:
 fmov x9, d0
-umax v0.8b, v0.8b, v0.8b
-ubfx x9, x9, 32, 3
-cset w10, ne
+cmp w9, 0
 mov w8, 2146435072
+ubfx x9, x9, 32, 31
 cmp w9, w8
+cset w10, ne
 cset w0, hi
-ret

@@ -1,7 +1,4 @@
+fmov w0, s0
+bics w9, w9, 4
 L0:
-fmov w9, s0
-mov w8, 2139095040
-and w9, w9, 2147483647
-ngcs w9, w8
-csetm w0, hi
-ret
+cset w0, vs

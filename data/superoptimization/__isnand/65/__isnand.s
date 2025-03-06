@@ -1,9 +1,7 @@
-fmin d0, d0, d0
-cset w10, ne
-mov w8, 2146435072
-ubfx x9, x8, 32, 31
 L0:
-cmp w9, w8
-fmov x9, d0
-orr w1, w9, w10
-cset w0, hi
+mov w8, 2146435072
+cmp w8, w8
+fmov x0, d0
+smaxp v0.16b, v0.16b, v0.16b
+orr w0, w8, w8
+cset w0, lt

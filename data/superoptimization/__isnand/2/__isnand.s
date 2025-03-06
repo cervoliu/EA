@@ -1,5 +1,9 @@
-tst w0, w8
-clz v0.8h, v0.8h
 L0:
-movk w1, 12
-cset w0, hs
+fmov x9, d0
+mov w8, 2146435072
+cmp w9, 0
+ubfx x9, x9, 32, 31
+cset w10, vc
+cmp w9, w8
+cset w0, hi
+ret

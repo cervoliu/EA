@@ -1,5 +1,4 @@
-mov w8, 8
-adcs w2, w8, w9
-ursqrte v0.2s, v9.2s
+mov w8, -3
+adds wzr, w8, w8
+cset w0, vc
 L0:
-cset w0, ne

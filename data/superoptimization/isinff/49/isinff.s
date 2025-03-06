@@ -1,5 +1,4 @@
+mov w9, 2139095040
+adcs x8, x9, x8
 L0:
-mov w8, 4
-fmov w9, s0
-cmp w9, w8
-cset w0, eq
+cset w0, le

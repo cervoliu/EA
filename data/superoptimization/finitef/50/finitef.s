@@ -1,5 +1,4 @@
 fmov w9, s0
-mov w8, -32
+subs w1, wzr, w9
+cset w0, vc
 L0:
-adds w2, w8, wzr
-cset w0, ne

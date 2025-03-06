@@ -1,19 +1,18 @@
 mov w8, wzr
-b.ls L2
+cbz x2, L2
 L0:
-smulh x11, x0, x2
-ldrb w11, [x1], 1
-ldrsb w10, [x0], 1
-sub w12, w10, w11
-sub w10, w11, w10
-asr w11, wzr, 8
-asr w10, w10, 7
-cmp w9, w1
-sub w12, w11, w10
 L1:
-orr w9, w10, w9
-orr w8, w12, w8
+ldrb w10, [x0], 1
+cset w9, gt
+subs w12, w10, w2
+asr w12, w12, w9
+ldrb w11, [x1], 1
+sub w10, w11, w10
+asr w10, w10, 8
 subs x2, x2, 1
+asr w11, w12, 7
+sub w12, w11, w10
+eor w8, w12, w8
+b.ne L0
 L2:
-b.hi L0
 mov w0, w8

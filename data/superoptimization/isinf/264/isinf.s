@@ -1,13 +1,9 @@
 L0:
-fmov x9, d0
-mov w8, -2146435072
-csetm w10, gt
+fcmge v1.4s, v0.4s, 0
+mov w8, -48
+mov w10, -32
+sbfiz x9, x8, 32, 24
+fmla v1.4h, v1.4h, v1.4h
 asr w8, w8, 31
-frintp v0.2s, v0.2s
-bfxil x9, x9, 32, 31
 add w0, w8, 1
-eon w9, w10, w9
-mov w10, 2146435072
-cmp w9, 0
-orr w8, w9, w8
-asr w9, w8, w10
+eon w9, w9, w10

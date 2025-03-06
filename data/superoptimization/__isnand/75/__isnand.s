@@ -1,5 +1,8 @@
-fmaxnm h0, h0, h0
-tst w9, w8
-sbfiz x0, x0, 7, 2
 L0:
-csetm w0, hi
+fmov x9, d0
+mov w8, 2146435072
+ubfiz x9, x9, 32, 31
+cmp w9, w8
+csetm w10, mi
+cset w0, hi
+orr w9, w9, w10

@@ -1,3 +1,5 @@
-cmn x9, x8, lsr 6
+fmov w9, s0
+mov w8, 16
+cmp w9, w8
+csetm w0, eq
 L0:
-cset w0, hi

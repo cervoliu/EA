@@ -1,5 +1,5 @@
+cls w0, w8
+ushr v0.8h, v0.8h, lsl 2
+cmp w9, w0
 L0:
-mov w8, 2139095040
-fmov w9, s0
-cmp w9, w8
 cset w0, eq

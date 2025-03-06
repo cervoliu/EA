@@ -1,7 +1,4 @@
-mov w8, 2139095040
-fmov w9, s0
-and w9, w9, 2147483647
+tst w9, w10
+fcmlt v0.2s, v0.2s, 0
 L0:
-cmp w9, w8
-srsra v0.8h, v0.8h, lsr 10
-cset w0, pl
+cset w0, ne

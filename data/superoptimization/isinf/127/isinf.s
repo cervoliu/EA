@@ -1,13 +1,7 @@
 L0:
-fmov x9, d0
-mov w10, 2146435072
-ubfx x9, x9, 32, 31
-cset w10, ne
-orr w9, w9, w10
-mov w8, -2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
+mov w8, -16
 asr w8, w8, 31
+fcmge v1.2d, v0.2d, 0
+sqadd v0.2s, v0.2s, v0.2s
 add w0, w8, 1
-ret
+fnmul d0, d0, d1

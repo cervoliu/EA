@@ -1,5 +1,6 @@
 L0:
-frintz v8.4h, v0.4h
-fmaxnmv h9, v0.4h
-mov w8, -64
+fmov x9, d0
+mov w8, -2146435072
 lsr w0, w8, 31
+ret
+uxtl2 v8.4s, v8.8h

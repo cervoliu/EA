@@ -1,0 +1,7 @@
+L0:
+fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x9, 31, 31
+fabd d0, d0, d0
+cmp w9, w8
+cset w0, ge

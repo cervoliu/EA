@@ -1,6 +1,5 @@
+faddp v0.8h, v0.8h, v0.8h
+mov w8, 2147483647
+negs x9, x8
+csetm w0, gt
 L0:
-fmov w9, s0
-mov w8, 24
-cmp w9, w8
-cset w0, eq
-ret

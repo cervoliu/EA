@@ -1,7 +1,9 @@
-mov w2, 2146435072
-cmp w10, w2
-ubfx x9, x9, 32, 31
-rev32 v0.4h, v0.4h
-bfi w1, w1, 31, 1
 L0:
-csetm w0, eq
+fmov x9, d0
+ubfx x9, x9, 32, 31
+cmp w9, 0
+mov w8, 2146435072
+cset w10, ne
+cmp w9, w8
+cset w0, hi
+ret

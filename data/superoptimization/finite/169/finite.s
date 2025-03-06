@@ -1,6 +1,5 @@
 L0:
-mov w8, -2
+fmov x9, d0
+mov w8, -2146435072
 lsr w0, w8, 31
-frintm v0.8h, v8.8h
-sqshrn2 v0.8h, v9.4s, lsr 7
-sqdmlal2 v0.4s, v8.8h, v0.8h[2]
+ubfx x9, x9, 32, 31

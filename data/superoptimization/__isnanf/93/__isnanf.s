@@ -1,4 +1,4 @@
-mov w8, 2139095040
-ands w9, w8, 128
-csetm w0, hi
+ssubl v0.2d, v0.2s, v0.2s
+fmov w9, s0
 L0:
+bics w0, w9, 6

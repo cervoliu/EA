@@ -1,5 +1,6 @@
-mov w8, 8
-cmp w8, w8
-cset w0, vs
-sshr v0.4h, v0.4h, asr 2
 L0:
+fmov w9, s0
+mov w8, 2139095040
+cmp w9, w8
+cset w0, eq
+ret

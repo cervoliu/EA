@@ -1,7 +1,8 @@
-mov w8, 2146435072
-movi v0.2d, -1
-sbfiz w9, w8, 16, 12
 L0:
-eor v0.8b, v0.8b, v0.8b
-umlal2 v0.4s, v0.8h, v0.8h
-umull x0, w8, w9
+mov w8, -7
+adr x9, L0
+clz v0.2s, v0.2s
+cmp w9, w8
+cset w0, hi
+lsr w1, w9, w8
+cbnz w0, L0

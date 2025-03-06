@@ -1,5 +1,4 @@
+mov w8, -7
 L0:
-mov w8, 4
-fmov w9, s0
-adcs w1, w8, w8
+bics w9, wzr, w8
 cset w0, ls

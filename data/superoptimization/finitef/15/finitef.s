@@ -1,3 +1,4 @@
-ands w9, w1, w9
+mov w8, -6
 L0:
-cset w0, vc
+bics w2, w8, wzr
+cset w0, lt

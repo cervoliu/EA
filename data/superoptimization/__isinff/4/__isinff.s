@@ -1,4 +1,5 @@
 L0:
-mov w8, 2139095040
-cmp w8, w8
-csetm w0, gt
+fmov x9, h0
+mov w8, 0
+cset w0, lo
+ubfm x0, x0, 3, 8

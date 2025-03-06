@@ -1,5 +1,4 @@
-mov w1, 3
-frinta v9.4s, v0.4s
-bics w10, w8, w9
+mov w8, 4
 L0:
-cset w0, pl
+subs w8, w8, w8
+cset w0, vc

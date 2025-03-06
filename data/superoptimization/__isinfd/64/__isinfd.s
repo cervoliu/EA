@@ -1,10 +1,9 @@
-L0:
-fmov x9, d0
-ubfx x9, x9, 32, 5
-cset w10, ne
-sxtb w9, w9
-cmp w9, 0
-fmax d0, d0, d0
+fcmge h0, h0, h0
+sqadd v0.8b, v0.8b, v0.8b
+cmhi v0.16b, v0.16b, v0.16b
 mov w8, -2146435072
+sri v0.8h, v0.8h, asr 5
+L0:
 asr w8, w8, 31
-add w0, w8, 1
+adds w0, w8, 1
+ubfiz x9, x0, 8, 8

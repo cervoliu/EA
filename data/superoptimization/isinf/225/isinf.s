@@ -1,13 +1,11 @@
 L0:
 fmov x9, d0
 mov w8, -2146435072
-cmp w9, 0
-ubfx x9, x9, 32, 31
-cset w10, ne
-sbcs w9, w9, w10
-mov w10, 2146435072
-add w8, w9, w8
+csetm w10, ne
+mov w2, 2146435072
+addv h0, v0.8h
+add w0, w9, w8
 asr w8, w8, 31
+bics w0, w10, w9
+cmn w9, 0
 add w0, w8, 1
-ret
-facge s0, s1, s1

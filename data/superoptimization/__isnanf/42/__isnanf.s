@@ -1,6 +1,5 @@
+ngcs w9, w8
+ror w1, w0, w0
+facge d0, d0, d0
 L0:
-smov w0, v0.8h[7]
-mov w8, 2139095040
-fmov w9, s0
-cmp w9, w8
-cset w0, gt
+cset w0, hi

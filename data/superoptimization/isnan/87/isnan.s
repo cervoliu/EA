@@ -1,9 +1,6 @@
+ngcs w1, w8
+sqshrn2 v0.8h, v0.4s, lsr 3
+cbz w0, L0
+mov w8, 16
 L0:
-fmov x9, d0
-mov w8, 2146435072
-cmp w9, 0
-ubfx x9, x9, 32, 31
-cset w10, ne
-cmp w9, w8
-cset w0, hi
-ret
+cset w0, vs

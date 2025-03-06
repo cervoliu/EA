@@ -1,6 +1,7 @@
 L0:
-mov w8, -2146435072
 fmov x9, d0
+mov w8, -2146435072
 lsr w0, w8, 31
-add w8, w9, w8
-adrp x10, L0
+ubfx x9, x9, 32, 31
+ret
+umaxp v8.8b, v8.8b, v9.8b

@@ -1,5 +1,6 @@
-cmp w1, w0
-bfm x0, x9, 16, 2
-rev64 v0.4h, v0.4h
+mov w8, -64
+fmov x9, d0
 L0:
-csetm w0, hi
+ngcs w9, w8
+cset w0, hi
+faddp v0.4h, v0.4h, v0.4h

@@ -1,5 +1,5 @@
+cmp w8, w8
+uxtb w0, w0
 L0:
-fmov w9, s0
-cmp w9, w9
-mov w8, 2139095040
-csetm w0, hi
+csetm w0, ne
+movi v0.2d, -1

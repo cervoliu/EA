@@ -1,5 +1,5 @@
-adr x8, L0
+mov w8, -32
 fmov w9, s0
+ngcs w9, w8
+csetm w0, mi
 L0:
-cmp w9, w8
-cset w0, eq

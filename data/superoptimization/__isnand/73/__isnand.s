@@ -1,7 +1,6 @@
-L0:
+facgt h0, h0, h0
 fmov x9, d0
-cmn w9, 0
-csetm w10, ne
-mov w8, -16
-ror w9, w9, w10
-csetm w0, hi
+L0:
+ushl v0.8b, v0.8b, v0.8b
+negs w9, w9
+cset w0, hi

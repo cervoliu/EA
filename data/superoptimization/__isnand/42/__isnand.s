@@ -1,6 +1,6 @@
-mov w8, -2
+fmov x8, d0
 L0:
-fmov x9, d0
-pmull2 v0.8h, v0.16b, v0.16b
-cmp w9, w8
-csetm w0, hi
+suqadd v0.8h, v0.8h
+ngcs w8, w8
+cset w0, vs
+fcmeq s0, s0, s0

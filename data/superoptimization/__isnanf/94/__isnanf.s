@@ -1,3 +1,5 @@
-ands w8, w9, 2147483647
 L0:
-cset w0, hi
+csetm w1, eq
+fmov w9, s0
+bics w8, w9, 1
+csetm w0, hs

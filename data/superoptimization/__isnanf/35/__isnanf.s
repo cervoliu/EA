@@ -1,6 +1,4 @@
+mov w9, 48
+cset w0, hi
+bfxil w0, w9, 12, 7
 L0:
-mov w8, 2139095040
-fmov w9, s0
-cmp w9, w8
-csetm w0, gt
-ret

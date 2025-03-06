@@ -1,6 +1,6 @@
-ngcs w9, w1
-fmov x10, d0
-mov w8, 2
-pmull2 v0.8h, v0.16b, v0.16b
 L0:
-cset w0, hi
+urhadd v0.4h, v0.4h, v0.4h
+fmaxp v0.4h, v0.4h, v0.4h
+ngcs w1, w8
+csetm w0, hs
+csetm w8, eq

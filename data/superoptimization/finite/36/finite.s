@@ -1,6 +1,4 @@
 L0:
-mov w8, -6
-fcmgt v8.8h, v0.8h, 0
-fmov x9, d0
+mov w8, -2146435072
+sri v8.16b, v0.16b, lsl 3
 lsr w0, w8, 31
-add w8, w9, w8

@@ -1,6 +1,5 @@
-L0:
-fmov w9, s0
 mov w8, 2139095040
-and w9, w9, 2147483647
-negs w9, w8
-cset w0, hi
+L0:
+and w9, w8, 48
+cmp w9, w8
+csetm w0, hi

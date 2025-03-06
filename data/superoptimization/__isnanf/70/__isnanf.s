@@ -1,5 +1,4 @@
+cmn w9, w1
 fmov w9, s0
 L0:
-mov w8, 2139095040
-cmp w9, w8
-cset w0, ge
+csetm w0, hs

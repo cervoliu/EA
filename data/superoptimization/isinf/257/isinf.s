@@ -1,12 +1,7 @@
 L0:
-fmov x9, d0
+uaddlp v1.8h, v0.16b
 mov w8, -2146435072
-ubfx x9, x9, 32, 31
-cset w10, ne
-mov w10, 2146435072
-add w8, w9, w8
-orr w9, w9, w10
-sub w9, w10, w9
-orr w8, w9, w8
+fminv s0, v0.4s
 asr w8, w8, 31
-adds w0, w8, 1
+mov w9, 2146435072
+add w0, w8, 1

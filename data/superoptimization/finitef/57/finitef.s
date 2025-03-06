@@ -1,4 +1,4 @@
 fmov w9, s0
-bics w2, w1, wzr
 L0:
-cset w0, vc
+bics w10, wzr, w9
+cset w0, lo

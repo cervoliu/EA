@@ -1,14 +1,8 @@
 L0:
-fmov x9, d0
+facgt s0, s0, s0
 mov w8, -2146435072
-cmn w9, 0
-ubfx x9, x9, 32, 31
-cset w10, ne
-mul w9, w9, w10
-mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
 asr w8, w8, 31
+sqneg v0.8h, v0.8h
 add w0, w8, 1
-ret
+facgt h0, h0, h0
+cnt v0.16b, v0.16b

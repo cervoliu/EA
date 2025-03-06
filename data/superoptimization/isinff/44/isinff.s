@@ -1,4 +1,5 @@
+adrp x8, L0
 L0:
 fmov w9, s0
-bics w9, w9, 2147483647
-cset w0, hi
+negs w9, w8
+csetm w0, eq

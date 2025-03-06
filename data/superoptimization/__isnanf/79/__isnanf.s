@@ -1,4 +1,5 @@
+mov w8, 2139095040
+uminv h0, v0.4h
 L0:
-fmov w9, s0
-ands w9, w9, 12
-cset w0, hi
+cmn w8, w8
+csetm w0, hi

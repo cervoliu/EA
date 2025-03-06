@@ -1,5 +1,6 @@
-sqxtun v8.2s, v0.2d
-fcmgt v9.2d, v8.2d, 0
-mov w8, -3
 L0:
+fmov x9, d0
+mov w8, -2146435072
+ubfx x9, x9, 32, 31
 lsr w0, w8, 31
+ret

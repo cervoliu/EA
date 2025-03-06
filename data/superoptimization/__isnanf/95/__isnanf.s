@@ -1,3 +1,5 @@
-adds w8, w1, w1
 L0:
-csetm w0, hi
+mov w8, 1
+fmov w9, s0
+cmp w9, w8
+cset w0, eq

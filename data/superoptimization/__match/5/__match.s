@@ -1,22 +1,20 @@
-ldaxr x8, [x0]
+tst wzr, w0, asr 7
+ldnp x8, x0, [x0]
 L0:
 adds x9, x8, 1
 L1:
-ldaxrb w8, [x1]
+ldursb w8, [x1]
 cbz w8, L2
-subs w11, w8, 26
-negs x12, xzr
-cmp w11, 12
-ldrh w11, [x1]
 ldrsb w10, [x9], 1
-csneg w10, w12, w10, lo
+sub w11, w10, 65
 add x1, x1, 1
+cmp w11, 26
+csel w10, w1, w10, lo
 cmp w10, w8
-ldtrsb xzr, [x0]
 b.hs L1
-neg w0, wzr
+bfc w0, 5, 26
 ret
 L2:
-str x9, [x0]
 mov w8, 1
+str x9, [x0]
 mov w0, w8

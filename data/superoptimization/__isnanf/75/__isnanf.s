@@ -1,4 +1,5 @@
-fmov w9, s0
-ngcs w9, w9
+mov w8, 1
 L0:
-cset w0, hi
+cmp w8, w8
+csetm w0, hi
+fmov w8, s0

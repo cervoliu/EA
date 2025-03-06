@@ -1,5 +1,5 @@
-fmov w9, s0
-mov w8, -8
+sminv h0, v0.8h
 L0:
-negs w9, w8
-cset w0, lt
+mov w8, 4
+cmp w8, w8
+csetm w0, hi

@@ -1,6 +1,10 @@
-mov w8, 3
-srshl v1.4h, v0.4h, v0.4h
-umull2 v1.2d, v0.4s, v0.4s[1]
-frintz v1.2d, v0.2d
 L0:
-ands x0, x8, -32
+fmov x9, d0
+ubfx x9, x9, 32, 31
+fminnmv h1, v0.8h
+mov w8, -3
+orr w8, w9, w8
+asr w8, w8, 31
+adds w0, w8, 1
+ret
+trn2 v0.16b, v1.16b, v1.16b

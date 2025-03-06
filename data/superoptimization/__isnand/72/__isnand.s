@@ -1,10 +1,7 @@
-L0:
-fmin h0, h0, h0
+fminnmp v0.4h, v0.4h, v0.4h
 fmov x9, d0
-mov w8, 2146435072
-cmp w9, 0
-cset w10, ne
-sbfx x9, x9, 32, 31
-cmp w9, w8
-csetm w0, hi
-ret
+mov w8, -64
+tst w9, w8
+ubfx x9, x9, 32, 31
+cset w0, hi
+L0:

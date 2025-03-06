@@ -1,4 +1,4 @@
-fcmeq v8.2d, v0.2d, 0
-subs w2, wzr, w9
+ands w0, w8, w9
+rsubhn v0.2s, v0.2d, v0.2d
 L0:
-cset w0, ls
+cset w0, lo

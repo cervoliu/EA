@@ -1,6 +1,5 @@
-fmov w9, s0
-mov w8, -4
 L0:
+fmov w9, s0
+mov w8, 2139095040
 cmp w9, w8
-sqshrn2 v0.4s, v0.2d, asr 5
 csetm w0, eq

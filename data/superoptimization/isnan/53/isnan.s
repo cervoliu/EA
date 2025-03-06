@@ -1,6 +1,5 @@
-fmov x9, d0
-sbfiz w2, w10, 7, 8
-mov w8, 0
-negs w9, w8
+cmp w9, w10
+usubl2 v0.2d, v0.4s, v0.4s
+rev64 x0, x8
 L0:
-csetm w0, mi
+csetm w0, lo

@@ -1,5 +1,4 @@
 L0:
-mov w8, 2139095040
-fmov w9, s0
-cmp w9, w8
-cset w0, eq
+fmaxnm d0, d0, d0
+ubfiz w9, w1, 0, 5
+smull x0, w1, w8

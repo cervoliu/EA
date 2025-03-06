@@ -1,5 +1,5 @@
-movi v0.2d, 0
-fmov w9, s0
+mov w8, 2139095040
 L0:
-and w0, w9, 2139095040
-ubfm w9, w0, 12, 7
+tst w8, w8
+csetm w0, hi
+rev32 v0.8b, v0.8b

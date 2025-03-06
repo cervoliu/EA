@@ -1,9 +1,9 @@
-fmov x9, d0
-fmax d0, d0, d0
 L0:
-cset w10, gt
-sbfiz x9, x9, 31, 31
+fmov x9, d0
 mov w8, 2146435072
-cmn w9, w8
-eor w9, w9, w10
-csetm w0, hi
+cmp w9, 0
+ubfx x9, x9, 32, 31
+cset w10, ne
+cmp w9, w8
+cset w0, hi
+ret

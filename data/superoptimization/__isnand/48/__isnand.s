@@ -1,5 +1,7 @@
-ext v0.8b, v0.8b, v0.8b, 6
-mov w8, 1
-cmp w8, w8
-csetm w0, gt
+fmov x9, d0
+mov w8, -1
+ubfx x9, x9, 12, 31
 L0:
+cmp w9, w8
+cset w0, mi
+uaddlp d0, v0.2s

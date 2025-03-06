@@ -1,4 +1,4 @@
-ands w10, w8, wzr
-fminnmv h0, v9.4h
+bics w2, wzr, w9
+sli v0.8b, v0.8b, asr 4
 L0:
-cset w0, le
+cset w0, ge

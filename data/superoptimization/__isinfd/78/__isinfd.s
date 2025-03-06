@@ -1,14 +1,9 @@
-L0:
-fmov x9, d0
+csetm w10, ne
+fabs d0, d0
+saddw2 v0.4s, v0.4s, v0.8h
 mov w8, -2146435072
-cmp w9, 0
-ubfx x9, x9, 32, 31
-cset w10, ne
-frintp v0.4h, v0.4h
-mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
+L0:
+rev64 v0.16b, v0.16b
+fneg v0.2d, v0.2d
 asr w8, w8, 31
 add w0, w8, 1
-ret

@@ -1,5 +1,5 @@
-adds w10, w9, 128, 0
-rev32 v9.8h, v0.8h
-tbz x1, 8, L0
 L0:
+mov w8, 2139095040
+bics w0, w8, wzr
 cset w0, ne
+ret

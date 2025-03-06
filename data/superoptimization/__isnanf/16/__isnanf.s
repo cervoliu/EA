@@ -1,5 +1,4 @@
-rev16 x8, x0
-mov w8, -128
-cmp w9, w8
 L0:
-cset w0, vs
+fmov w9, s0
+ands w8, w9, 6
+csetm w0, hi

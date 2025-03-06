@@ -1,6 +1,8 @@
-fmov w9, s0
 L0:
-mov w8, -128
-urshr v0.4h, v0.4h, asr 12
-cmp w9, w8
+fmov w9, s0
+mov w8, 2
+cmn w9, w8
 cset w0, eq
+ret
+smlsl2 v0.2d, v0.4s, v0.4s
+cset w8, eq

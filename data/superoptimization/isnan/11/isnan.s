@@ -1,6 +1,8 @@
-mov w8, 4
-ngcs w8, w8
-sbfm w9, w8, 7, 7
-cset w0, hi
-saddlp v0.2s, v0.4h
 L0:
+fmov x9, d0
+mov w8, 2146435072
+cset w10, ne
+ubfx x9, x9, 24, 31
+cmn w9, 0
+cmp w9, w8
+cset w0, hi

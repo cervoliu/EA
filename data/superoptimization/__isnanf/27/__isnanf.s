@@ -1,5 +1,5 @@
-and w9, w8, 2147483647
-cmp w9, w8
-mov w8, -16
 L0:
-cset w0, hi
+mov w8, 32
+sabd v0.4h, v0.4h, v0.4h
+ngcs w8, w8
+csetm w0, vs

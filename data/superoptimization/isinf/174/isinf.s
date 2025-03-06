@@ -1,9 +1,13 @@
-smin v1.4s, v0.4s, v0.4s
-frintz v1.2s, v0.2s
+L0:
+fmov x9, d0
 mov w8, -2146435072
-sub v0.8h, v0.8h, v0.8h
-pmul v1.8b, v1.8b, v0.8b
-fmaxnmp v1.8h, v0.8h, v0.8h
+ubfx x9, x9, 32, 31
+cset w10, ne
+orr w9, w9, w10
+mov w10, 2146435072
+add w8, w9, w8
+sub w9, w10, w9
+orr w8, w9, w8
 asr w8, w8, 31
 add w0, w8, 1
-L0:
+ret

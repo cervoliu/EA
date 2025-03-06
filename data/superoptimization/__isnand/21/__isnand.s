@@ -1,10 +1,6 @@
-L0:
 fmov x9, d0
-cmp w9, 0
-mov w8, 2146435072
-ubfx x9, x9, 32, 31
-cset w10, ne
-cmp w9, w8
-orr w9, w9, w10
-cset w0, hi
-ret
+smaxv b0, v0.8b
+uhadd v0.2s, v0.2s, v0.2s
+cmp w9, w0
+L0:
+csetm w0, vs

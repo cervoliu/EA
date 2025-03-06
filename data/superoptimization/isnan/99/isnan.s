@@ -1,6 +1,9 @@
-uaddlp v0.2s, v0.4h
-cset w10, ne
-cmp w9, w10
-sqdmull2 v0.2d, v0.4s, v0.4s[0]
 L0:
-cset w0, gt
+fmov x9, d0
+ubfx x9, x9, 32, 31
+mov w8, 2146435072
+cset w10, ne
+cmp w9, w8
+cset w0, hi
+ret
+sub x2, x0, 24

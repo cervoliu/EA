@@ -1,9 +1,7 @@
+ssubw2 v0.8h, v0.8h, v0.16b
+movn w8, 31
 L0:
-fmov x9, d0
-ubfx x9, x9, 32, 31
-mov w8, 2146435072
+movn x9, 31
 cmp w9, w8
-cset w10, ne
-orr w9, w9, w10
 cset w0, hi
-ret
+ext v0.8b, v0.8b, v0.8b, 0

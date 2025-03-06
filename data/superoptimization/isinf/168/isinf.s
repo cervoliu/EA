@@ -1,14 +1,8 @@
-cset w10, ne
-fmov x9, d0
 mov w8, -2146435072
-cmp w9, 0
-L0:
-ubfx x9, x9, 32, 31
-orr w9, w9, w10
-mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
 asr w8, w8, 31
+sqadd v1.4h, v0.4h, v0.4h
+fmov x9, d0
+usubw v0.8h, v0.8h, v1.8b
+fmul v1.4s, v0.4s, v0.4s
 add w0, w8, 1
-ret
+L0:

@@ -1,5 +1,6 @@
-eor w9, w9, w1, lsr 2
-fcmeq v0.4h, v0.4h, 0
-cmn w9, w1
+mov w8, -2
+fmov x9, d0
 L0:
-cset w0, hi
+cmp w9, w8
+csetm w0, hi
+uqadd v0.2s, v0.2s, v0.2s

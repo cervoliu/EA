@@ -1,4 +1,6 @@
+cset w9, ne
 mov w8, 2146435072
 L0:
-ngcs w8, w8
-csetm w0, hi
+cmn w9, w8
+fmin h0, h0, h0
+csetm x0, hs

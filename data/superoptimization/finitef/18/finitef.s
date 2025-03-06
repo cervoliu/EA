@@ -1,4 +1,3 @@
-mov w8, -2
-adcs w0, w8, w9
+subs wzr, wzr, w1
 L0:
-cset w0, ne
+cset w0, hs

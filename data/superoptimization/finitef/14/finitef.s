@@ -1,4 +1,4 @@
-mov w8, 2139095040
-bics w0, w8, w9
 L0:
+mov w8, -3
+bics wzr, w8, wzr
 cset w0, ne

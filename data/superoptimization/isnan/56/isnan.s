@@ -1,6 +1,9 @@
-fmov x9, d0
-mov w8, -6
-uaddl2 v0.4s, v0.8h, v0.8h
-sbcs w1, w8, w10
 L0:
-csetm w0, gt
+fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x9, 32, 31
+cset w10, ne
+cmp w9, 0
+cmp w9, w8
+cset w0, hi
+ret

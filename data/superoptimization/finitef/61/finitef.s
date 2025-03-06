@@ -1,4 +1,3 @@
-ins v0.8h[7], v9.8h[7]
-cmp x2, x1, asr 16
+bics w9, w8, w8
 L0:
-cset w0, ne
+cset w0, ls

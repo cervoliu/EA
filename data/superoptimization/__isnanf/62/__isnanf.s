@@ -1,6 +1,4 @@
-fmulx v0.4h, v0.4h, v0.4h
-uqrshrn v0.4h, v0.4s, lsr 3
-sbcs x8, x1, x9
-fmov v0.8h, 24
+tst w9, w9
+ubfx x9, x8, 7, 10
 L0:
-cset w0, hi
+csetm w0, vs

@@ -1,3 +1,3 @@
-sbcs x2, x9, x10
+bics w8, w8, w9
 L0:
-cset w0, ne
+cset w0, lo

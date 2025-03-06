@@ -1,5 +1,5 @@
-mov w8, -6
-ngcs w0, w8
-uxtb w10, w8
 L0:
-csetm w0, hs
+mov w8, 2139095040
+fmov w9, s0
+cmp w9, w8
+cset w0, eq

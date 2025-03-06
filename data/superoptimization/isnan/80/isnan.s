@@ -1,6 +1,9 @@
-frintz v0.2d, v0.2d
-cmp w8, w8
-facgt s0, s0, s0
-movi v0.2d, 0
 L0:
-cset w0, gt
+fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x9, 32, 31
+cset w10, ne
+orr w9, w9, w10
+cmp w9, w8
+cset w0, hi
+ret

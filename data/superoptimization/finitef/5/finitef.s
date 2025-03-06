@@ -1,4 +1,5 @@
-bics w10, w8, w9
-mov w8, 4
+ccmp x10, x0, 3, vs
 L0:
-cset w0, ge
+mov w8, 1
+cset w0, ne
+lsr w2, w8, w8

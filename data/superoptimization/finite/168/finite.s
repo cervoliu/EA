@@ -1,5 +1,4 @@
-L0:
-mov w8, -2146435072
-frinti v8.4h, v0.4h
+mov w8, -48
 lsr w0, w8, 31
-frsqrts d8, d8, d0
+frinti v9.4h, v0.4h
+L0:

@@ -1,4 +1,5 @@
-movi v0.2d, 0
-umov w0, v0.4s[0]
+mov w8, -6
+fmov x9, h0
+tst w9, w8
+csetm w0, vs
 L0:
-frintm v0.8h, v0.8h

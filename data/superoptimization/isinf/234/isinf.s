@@ -1,12 +1,7 @@
+fmls v0.4h, v0.4h, v0.4h
+fabs d1, d0
+mov w8, -32
 L0:
-fmov x9, d0
-cset w10, ne
-bfxil x9, x9, 24, 31
-mov w8, -2146435072
-orr w9, w9, w10
-mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
+shrn2 v1.4s, v1.2d, lsr 5
 asr w8, w8, 31
 add w0, w8, 1

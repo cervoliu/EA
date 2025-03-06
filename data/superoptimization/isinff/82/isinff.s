@@ -1,5 +1,5 @@
-sqrshrn2 v0.16b, v0.8h, asr 3
+mov w8, 3
+fmov w9, s0
 L0:
-mov w8, -1
-negs w8, w8
-cset w0, vs
+negs w9, w8
+csetm w0, eq

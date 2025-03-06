@@ -1,4 +1,5 @@
-negs w0, w2
-fmov h0, w8
+fmov x10, d0
+fsub d0, d0, d0
+sub w10, w10, 4, lsl 12
+fmov x0, d0
 L0:
-cset w0, hi

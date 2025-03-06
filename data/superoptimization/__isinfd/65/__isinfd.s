@@ -1,7 +1,7 @@
-fcmgt s0, s0, s0
-shll v0.2d, v0.2s, 32
-bif v0.16b, v0.16b, v0.16b
-fmov w0, h0
-frsqrte s0, s0
 L0:
-movi v0.2d, 0
+mov w8, -2146435072
+asr w8, w8, 31
+fmov x9, d0
+add w0, w8, 1
+mvn v0.8b, v0.8b
+frsqrte h0, h0

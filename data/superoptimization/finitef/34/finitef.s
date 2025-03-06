@@ -1,5 +1,4 @@
-bics wzr, w8, w9
-fmov w9, s0
-mov w8, 2139095040
+facgt s8, s9, s0
+bics w10, w8, w9
 L0:
-cset w0, ge
+cset w0, ls

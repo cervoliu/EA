@@ -1,9 +1,7 @@
+cset w8, le
+negs w8, w8
+fmax h0, h0, h0
+tst x8, x8, asr 24
 L0:
-fmov x9, d0
-mov w8, 2146435072
-ubfx x9, x9, 32, 31
-cset w10, ne
-cmp w9, w8
-orr w9, w9, w10
-cset w0, hi
-ret
+mvn v0.8b, v0.8b
+csetm w0, hi

@@ -1,10 +1,11 @@
 L0:
-mov w8, -4
+mov w8, 2146435072
 fmov x9, d0
-movi v0.2d, -1
+csetm w10, ne
+cmp w9, 0
+ands w9, w9, w10
 cmp w9, w8
-cset w10, ne
-orr w9, w9, w10
-ubfx x9, x9, 32, 31
-cset w0, hi
+cset w0, gt
 ret
+trn1 v0.8h, v0.8h, v0.8h
+uqrshl v0.8h, v0.8h, v0.8h

@@ -1,4 +1,4 @@
-mov w8, 12
-bics w8, w8, w9
+bics w9, w0, w1
+usubl v0.2d, v0.2s, v9.2s
 L0:
-cset w0, lo
+cset w0, vc

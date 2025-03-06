@@ -1,3 +1,4 @@
-adds w10, wzr, wzr, lsr 6
+fmov w9, s0
 L0:
-cset w0, eq
+bics w1, wzr, w9
+cset w0, le

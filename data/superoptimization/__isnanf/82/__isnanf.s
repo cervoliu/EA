@@ -1,5 +1,5 @@
-mov w8, -2
-tst w9, w8
-and w9, w9, 2147483647
 L0:
+mov w8, 2139095040
+bics w8, w8, 1
 csetm w0, hi
+umax v0.4h, v0.4h, v0.4h

@@ -1,7 +1,9 @@
-cset w10, gt
-fcmlt v0.2s, v0.2s, 0
-uabdl2 v0.2d, v0.4s, v0.4s
-ands w9, w10, w10
-cset w0, vs
 L0:
-movi v0.2d, -1
+fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x9, 32, 31
+cset w10, ne
+orr w9, w9, w10
+cmp w9, w8
+cset w0, hi
+ret

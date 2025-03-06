@@ -1,5 +1,4 @@
-sqshrn2 v8.8h, v0.4s, asr 4
-mov wzr, -5
-bics w1, w8, wzr
+sub v0.2s, v9.2s, v9.2s
+adds wzr, w8, w10
 L0:
-cset w0, ls
+cset w0, lo

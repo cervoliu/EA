@@ -1,4 +1,6 @@
-fmov x9, d0
+mov w8, 10
+fmls v0.2s, v0.2s, v0.2s
+cset w1, ne
+ngcs w9, w8
 L0:
-cmp w9, w9
-csetm w0, gt
+csetm w0, ge

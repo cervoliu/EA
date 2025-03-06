@@ -1,7 +1,5 @@
-L0:
-mov w8, -2146435072
+mov w8, -32
 fmov x9, d0
-ubfx x9, x9, 32, 31
+L0:
+bfxil x9, x9, 32, 16
 lsr w0, w8, 31
-eor w8, w9, w8
-ret

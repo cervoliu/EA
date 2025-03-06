@@ -1,7 +1,4 @@
-L0:
-fmov x9, d0
-ubfiz x9, x9, 32, 31
+uaddw2 v8.8h, v0.8h, v0.16b
 mov w8, -2146435072
 lsr w0, w8, 31
-add w8, w9, w8
-ret
+L0:

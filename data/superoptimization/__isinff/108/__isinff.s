@@ -1,5 +1,5 @@
-mov w8, 7
-fmov w9, s0
+mov w8, 2139095040
+fmaxnm h0, h0, h0
 L0:
-cmp w9, w8
-csetm w0, eq
+ngcs w8, w8
+cset w0, eq

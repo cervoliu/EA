@@ -1,5 +1,5 @@
+mov w8, -7
+negs w1, wzr
 L0:
-fmov w9, s0
 cset w0, ls
-adds w8, wzr, w9
-movz x0, 1
+bics wzr, wzr, w8

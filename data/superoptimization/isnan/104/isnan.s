@@ -1,6 +1,7 @@
-L0:
+mov w8, -1
+sabd v0.8b, v0.8b, v0.8b
 fmov x9, d0
-ubfx x9, x9, 32, 31
-mov w8, 2146435072
+sbfiz x2, x9, 10, 1
 cmp w9, w8
+L0:
 cset w0, hi

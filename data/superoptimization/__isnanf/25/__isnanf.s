@@ -1,5 +1,6 @@
 L0:
-fmov w9, s0
 mov w8, 2139095040
-ands w9, w9, 2147483647
-cset w0, hi
+asrv x9, x8, x8
+ngcs w9, w8
+and w9, w9, 1
+cset w0, vs

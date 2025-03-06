@@ -1,5 +1,6 @@
-fmov w9, s0
-movz w8, 24
 L0:
+mov w8, -32
+fmov w9, s0
 cmp w9, w8
-csetm w0, vs
+cset w0, eq
+ret

@@ -1,6 +1,7 @@
-sqshrun v0.4h, v0.4s, asr 5
-cset w10, gt
+raddhn v0.4h, v0.4s, v0.4s
+fmov x9, d0
 mov w8, 2146435072
+ubfiz x9, x9, 32, 31
+cmp w9, w8
 L0:
-negs w10, w8
-cset w0, pl
+cset w0, hi

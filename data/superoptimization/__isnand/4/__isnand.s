@@ -1,4 +1,7 @@
-fmaxnmp v0.2s, v0.2s, v0.2s
-cmp w8, w1
+subs w0, w0, w1, lsr 24
+usubw v0.2d, v0.2d, v0.2s
+adcs w1, w8, w1
+movk x9, 12
+fneg h0, h0
 L0:
-csetm w0, lt
+cset w0, eq

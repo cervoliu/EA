@@ -1,5 +1,5 @@
+fmov x8, d0
 L0:
 mov w8, -2146435072
-fmov x9, d0
 lsr w0, w8, 31
-fcmgt s9, s0, s8
+ret

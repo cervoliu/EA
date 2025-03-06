@@ -1,3 +1,2 @@
-clz w1, w0
+eor x0, x0, x0
 L0:
-subs x0, x0, x0

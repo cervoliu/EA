@@ -1,5 +1,4 @@
+mov w8, -24
+ccmp x8, 4, 0, le
 L0:
-fmov w9, s0
-mov w8, 12
-adds wzr, w8, wzr
-cset w0, lo
+cset w0, pl

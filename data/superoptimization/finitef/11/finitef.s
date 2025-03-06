@@ -1,5 +1,4 @@
-mov w9, 64
-bics w2, w8, w9
-urecpe v8.4s, v0.4s
+sbcs w2, wzr, w9
+sxtw x0, w9
 L0:
-cset w0, ls
+cset w0, vc

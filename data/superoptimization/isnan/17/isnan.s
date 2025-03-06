@@ -1,4 +1,6 @@
 L0:
 mov w8, 2146435072
-ngcs w8, w8
-csetm w0, hi
+fmov x9, d0
+cmp w9, w8
+fmax d0, d0, d0
+cset w0, eq

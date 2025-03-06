@@ -1,5 +1,5 @@
-mov w8, 2139095040
+fadd h0, h0, h0
+mov w8, 10
+negs w9, w8
 L0:
-fmov w9, s0
-cmp w9, w8
-csetm w0, gt
+csetm w0, eq

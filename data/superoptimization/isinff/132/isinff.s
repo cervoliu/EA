@@ -1,6 +1,5 @@
-fmov w9, s0
-mov w8, 64
-L0:
-saddlp d0, v0.2s
+mov w8, -5
 cmp w9, w8
-cset w0, eq
+facge s0, s0, s0
+L0:
+cset w0, lt

@@ -1,4 +1,5 @@
-rorv w8, w9, w1
-ngcs w9, w1
+fmov w9, s0
+mov w8, 1
+cmp w9, w8
+csetm w0, eq
 L0:
-cset w0, hi

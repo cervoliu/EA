@@ -1,6 +1,8 @@
-L0:
-mov w8, 2146435072
+cmhi v0.2d, v0.2d, v0.2d
 fmov x9, d0
-ubfx x9, x9, 32, 31
-cmp w9, w8
-cset w0, hi
+uxth w0, w9
+fcmge v0.8h, v0.8h, 0
+cbz w9, L0
+fcmeq v0.8h, v0.8h, 0
+fabd d0, d0, d0
+L0:

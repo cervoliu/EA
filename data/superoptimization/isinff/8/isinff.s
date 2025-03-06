@@ -1,5 +1,5 @@
-mov w8, -7
-fmov w9, s0
 L0:
-negs w9, w8
-csetm w0, eq
+mov w8, -24
+cmn w9, w8
+cset w0, eq
+umaxp v0.16b, v0.16b, v0.16b

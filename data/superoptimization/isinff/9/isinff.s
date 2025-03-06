@@ -1,3 +1,5 @@
-tst w10, w10
+fmov w9, s0
+mov w8, 64
 L0:
-cset w0, eq
+ngcs w9, w8
+cset w0, hs

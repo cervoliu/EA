@@ -1,10 +1,7 @@
+mov w8, 48
+csetm w10, ge
+fcmeq d0, d0, d0
 L0:
-fmov x9, d0
-mov w8, 2146435072
-cmp w9, 64
-ubfx x9, x9, 32, 31
-cset w10, ne
-cmp w9, w8
-orr w9, w9, w10
-cset w0, hi
-ret
+ngcs w10, w8
+cset w0, pl
+cmeq v0.16b, v0.16b, v0.16b

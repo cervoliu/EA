@@ -1,5 +1,4 @@
-L0:
-fmov w9, s0
+uabd v0.4s, v0.4s, v0.4s
 mov w8, 2139095040
-cmp w9, w8
-cset w0, eq
+L0:
+ubfx x0, x8, 8, 8

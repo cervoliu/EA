@@ -1,5 +1,5 @@
-fmov w9, s0
-cmp w9, w9
+mov w8, 6
+cmp w8, w8
+csetm w0, ne
+fmaxnm h0, h0, h0
 L0:
-cset w0, gt
-ret

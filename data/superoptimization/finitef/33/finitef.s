@@ -1,5 +1,4 @@
-bics w1, wzr, wzr
-fabd d8, d0, d0
+adds w8, wzr, w2
+saddlp v0.4s, v0.8h
 L0:
-shl v9.8b, v8.8b, asr 1
-cset w0, ge
+cset w0, lo

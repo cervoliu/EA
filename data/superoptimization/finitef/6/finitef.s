@@ -1,4 +1,4 @@
-mov w8, 4
-adds w9, w8, w8
-cset w0, gt
+fcmge v8.2d, v0.2d, 0
 L0:
+ands w0, wzr, wzr
+cset w0, ge

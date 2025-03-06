@@ -1,4 +1,5 @@
-ngcs w0, w8
+fmov w9, s0
+mov w8, -24
 L0:
-cset w0, vs
-orr v0.8h, 7, 8
+cmp w9, w8
+cset w0, hs

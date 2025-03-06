@@ -1,3 +1,4 @@
-bics w2, w8, w9
+mov w8, -8
+subs w10, w8, wzr
+cset w0, ne
 L0:
-cset w0, lo

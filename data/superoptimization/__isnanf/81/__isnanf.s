@@ -1,6 +1,5 @@
+mov w8, 1
 L0:
-fmov w9, s0
-mov w8, 2139095040
-cmp w9, w8
-cset w0, ge
-ret
+cmp w8, w8
+sqabs v0.16b, v0.16b
+cset w0, hi

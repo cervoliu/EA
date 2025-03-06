@@ -1,9 +1,6 @@
+mov w2, v0.4s[1]
+frintn v0.4h, v0.4h
 L0:
-fmov x9, d0
-mov w8, 2146435072
-fmaxnm h0, h0, h0
-ubfx x9, x9, 32, 31
-cset w10, vs
-cmp w9, w8
+ubfx x9, x2, 3, 31
+cmp w9, w2
 cset w0, hi
-ret

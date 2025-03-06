@@ -1,5 +1,4 @@
+bfc w0, 12, 7
+cmp w9, w9
 L0:
-fmov w9, s0
-mov w8, 2139095040
-cmp w9, w8
-cset w0, eq
+csetm w0, hi

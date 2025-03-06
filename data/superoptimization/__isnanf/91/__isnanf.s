@@ -1,5 +1,6 @@
-tst w1, w8
 L0:
-csetm w0, lt
-lsrv x9, x0, x0
-movk w8, 10
+mov w8, 2139095040
+and w9, w8, 2147483647
+cmp w9, w8
+cset w0, hi
+ret

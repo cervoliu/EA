@@ -1,6 +1,4 @@
 L0:
 fmov w9, s0
-mov w8, 2139095040
-negs w9, w8
+ngcs w9, w9
 cset w0, hi
-ret

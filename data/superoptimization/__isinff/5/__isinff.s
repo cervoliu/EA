@@ -1,6 +1,7 @@
 L0:
 fmov w9, s0
-mov w8, 64
+mov w8, -3
 cmp w9, w8
-csetm w0, eq
+cset w0, eq
 ret
+fdiv h0, h0, h0

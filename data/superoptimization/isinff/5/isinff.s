@@ -1,3 +1,6 @@
-cmp w9, w9
 L0:
-cset w0, gt
+fmov w9, s0
+mov w8, 8
+cmp w9, w8
+csetm w0, eq
+ret

@@ -1,9 +1,5 @@
+shl v0.4s, v0.4s, lsl 10
+cset w10, ne
+sbfx w0, w10, 16, 10
 L0:
-fmov x9, d0
-mov w8, 2146435072
-cmn w9, 0
-ubfx x9, x9, 6, 31
-cset w10, ge
-cmp w9, w8
-cset w0, hi
-ret
+sub v0.2s, v0.2s, v0.2s
