@@ -837,8 +837,8 @@ class symbolic_engine:
             if self.useUnsatCoreCache:
                 queryConstraintList = constraintList
                 if self.useSimplify:
-                    constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
-                if self.unsatCoreCache.query(constraintList):
+                    queryConstraintList = [self.simplifyAstNode(expr) for expr in constraintList]
+                if self.unsatCoreCache.query(queryConstraintList):
                     self.logger.info(f"Unsat core cache hit.")
                     return False, None
                 self.logger.info(f"Unsat core cache miss.")
@@ -879,7 +879,7 @@ class symbolic_engine:
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
-                    coreConstraint = [constraintList[i] for i in core]
+                    coreConstraint = [queryConstraintList[i] for i in core]
                     self.unsatCoreCache.put(coreConstraint)
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
