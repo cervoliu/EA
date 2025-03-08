@@ -1,3 +1,4 @@
+from __future__ import annotations
 from typing import Set, Tuple, Dict
 from triton import *
 from transformer import parse_formula_file
@@ -491,7 +492,7 @@ class symbolic_engine:
             self.setPreCondByFile()
 
     @cache
-    def simplifyAstNode(self, ast):
+    def simplifyAstNode(self, ast: AstNode) -> AstNode:
         if self.solver != SOLVER.Z3:
             self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
             return ast
@@ -500,7 +501,7 @@ class symbolic_engine:
         debug_print(f"After simplifying ast: {res}")
         return res
     
-    def checkRedundant(self, cond) -> bool:
+    def checkRedundant(self, cond: AstNode) -> bool:
         """ Using redundant cache to check whether `cond` is SAT.
         Returns True if cond is satisfiable, otherwise False.
         Note: `cond` is usually a path condition.
@@ -522,7 +523,7 @@ class symbolic_engine:
             self.redundantCache.put(cond, sat)
             return sat
         
-    def checkPathProjection(self, cache, pathEffect) -> bool:
+    def checkPathProjection(self, cache: SmtCache, pathEffect: AstNode) -> bool:
         hit, _ = cache.get(pathEffect)
         if hit:
             self.logger.info(f"Path projection cache hit. Skip this path.")
@@ -926,15 +927,15 @@ class symbolic_engine:
                     # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
                     if self.useRedundantCache:
                         cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        if self.checkRedundant(cond): continue
+                        if not self.checkRedundant(cond): continue
 
                     res, model = solve([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         return False, model
-                    elif self.usePathProjectionCache:
-                        self.pathRegCache.put(pathReg2)
                 # endfor
+                if self.usePathProjectionCache:
+                    self.pathRegCache.put(pathReg2)
             # endfor
         else:
             self.logger.info("Skip register equivalence check since return register is set to None.")
@@ -955,15 +956,15 @@ class symbolic_engine:
                         continue
                     if self.useRedundantCache:
                         cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        if self.checkRedundant(cond): continue
+                        if not self.checkRedundant(cond): continue
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
                     res, model = solve([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         return False, model
-                    elif self.usePathProjectionCache:
-                        self.pathMemCache.put(pathMem2)
                 # endfor
+                if self.usePathProjectionCache:
+                    self.pathMemCache.put(pathMem2)
             # endfor
         elif self.checkMode == self.CHECKMODE.PERBYTE:
             raise ValueError(f"[CheckResultEquivalence] Perbyte mode is unsound yet.")
@@ -977,7 +978,7 @@ class symbolic_engine:
                         continue
                     pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
                     if self.useRedundantCache:
-                        if self.checkRedundant(pathCrossConstraint): continue
+                        if not self.checkRedundant(pathCrossConstraint): continue
                     pathCross, pathCrossModel = solve([pathCond1, pathCond2] + self.preCond)
                     # First solve a total model
                     if pathCross:
@@ -1082,7 +1083,7 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-clean/wmemchr"
+    prefix = "/home/cervol/EA/data/newlib-clean/__lo0bits"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
@@ -1091,10 +1092,10 @@ if __name__ == "__main__":
     # engine.enableUnsatCoreCache()
     # engine.enablePathProjectionCache()
     # engine.enableTrivialCache()
-    # engine.enableRedundantCache()
+    engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/wmemchr.s"
-    asmFile2 = f"{prefix}/gcc_o1/wmemchr.s"
+    asmFile1 = f"{prefix}/gcc_o0/__lo0bits.s"
+    asmFile2 = f"{prefix}/gcc_o2/__lo0bits.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
