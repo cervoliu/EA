@@ -801,6 +801,15 @@ class symbolic_engine:
             self.dumpCexToJson(testCases, tc_path)
 
         return result
+    
+    def splitLandNode(self, node: AstNode) -> list[AstNode]:
+        if node.getType() == AST_NODE.LAND:
+            children = node.getChildren()
+            res = []
+            for child in children:
+                res.extend(self.splitLandNode(child))
+            return res
+        return [node]
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
@@ -836,7 +845,7 @@ class symbolic_engine:
 
             # Unsat Core Cache
             if self.useUnsatCoreCache:
-                queryConstraintList = constraintList
+                constraintList = self.splitLandNode(constraint)
                 if self.useSimplify:
                     constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
                 if self.unsatCoreCache.query(constraintList):
@@ -1083,7 +1092,7 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-clean/__lo0bits"
+    prefix = "/home/cervol/EA/data/newlib-clean/argz_next"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
@@ -1095,7 +1104,7 @@ if __name__ == "__main__":
     engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/__lo0bits.s"
-    asmFile2 = f"{prefix}/gcc_o2/__lo0bits.s"
+    asmFile1 = f"{prefix}/gcc_o0/argz_next.s"
+    asmFile2 = f"{prefix}/gcc_o2/argz_next.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
