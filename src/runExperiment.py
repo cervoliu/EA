@@ -21,6 +21,7 @@ parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globa
 parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off). Note: `-pc` requires the solver to be z3.')
 parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
+parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off). Note: `-ruc` requires the solver to be z3.')
 
 args = parser.parse_args()
 
@@ -52,7 +53,8 @@ def resetEngine(func_name):
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,
                              useSimplify=not args.disableSimplify,
-                             usePathProjectionCache=args.PathProjectionCache,)
+                             usePathProjectionCache=args.PathProjectionCache,
+                             useRUC=args.RUCCache,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -87,6 +89,10 @@ def setLogger():
         logger.info("Unsat core cache: enabled")
     if not args.disableSimplify:
         logger.info("Simplify: enabled")
+    if args.PathProjectionCache:
+        logger.info("Path projection cache: enabled")
+    if args.RUCCache:
+        logger.info("Unsat core cache for redundant check(RUC): enabled")
     logger.info("Equivalence checking bound: %d", args.bound)
 
 class CheckStatus(Enum):
@@ -241,6 +247,9 @@ if __name__ == "__main__":
             logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
             logger.info(f"pathMem Cache hit cnt: {engine.pathMemCache.hitcnt}")
             logger.info(f"pathMem Cache miss cnt: {engine.pathMemCache.misscnt}")
+        if engine.useRUC:
+            logger.info(f"RUC Cache hit cnt: {engine.ruc.hitcnt}")
+            logger.info(f"RUC Cache miss cnt: {engine.ruc.misscnt}")
         logger.info("")
 
         #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

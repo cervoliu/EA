@@ -24,6 +24,8 @@ class LogEntry:
     pathReg_cache_miss_cnt: int = 0
     pathMem_cache_hit_cnt: int = 0
     pathMem_cache_miss_cnt: int = 0
+    ruc_hit_cnt: int = 0
+    ruc_miss_cnt: int = 0
     Non_equivalence_pairs: set = field(default_factory=set)
     Timeout_pairs: set = field(default_factory=set)
 
@@ -46,7 +48,9 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
         "pathMem_cache_hit_cnt": (r"pathMem Cache hit cnt: (\d+)", int),
         "pathMem_cache_miss_cnt": (r"pathMem Cache miss cnt: (\d+)", int),
         "unsat_core_cache_hit_cnt": (r"unsatCore Cache hit cnt: (\d+)", int),
-        "unsat_core_cache_miss_cnt": (r"unsatCore Cache miss cnt: (\d+)", int)
+        "unsat_core_cache_miss_cnt": (r"unsatCore Cache miss cnt: (\d+)", int),
+        "ruc_hit_cnt": (r"RUC Cache hit cnt: (\d+)", int),
+        "ruc_miss_cnt": (r"RUC Cache miss cnt: (\d+)", int),
     }
 
     with open(file_path, 'r') as f:
@@ -153,6 +157,8 @@ def show_cache_hit_rate(log_entries: list[LogEntry], cache_name: str):
         if "uc" in cache_name and item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt > 0:
             hit_rate["uc"] = item.unsat_core_cache_hit_cnt / (item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt)
         
+        if "ruc" in cache_name and item.ruc_hit_cnt + item.ruc_miss_cnt > 0:
+            hit_rate["ruc"] = item.ruc_hit_cnt / (item.ruc_hit_cnt + item.ruc_miss_cnt)
         print(f"{item.function_name}: {hit_rate}")
 
 if __name__ == "__main__":
@@ -189,18 +195,25 @@ if __name__ == "__main__":
     v3 = parse_log_file("experiment/clean-60s-rc-tc-pc-uc/overall.log")
     v3_split = parse_log_file("experiment/clean-60s-rc-tc-pc-uc-split/overall.log")
     tc_pc_uc_split = parse_log_file("experiment/clean-60s-tc-pc-uc-split/overall.log")
+    tc_pc_uc = parse_log_file("experiment/clean-60s-tc-pc-uc/overall.log")
+    rc_tc_pc_ruc = parse_log_file("experiment/clean-60s-rc-tc-pc-ruc/overall.log")
     assert check_consistency(v0, v1)
     assert check_consistency(v0, v2)
     assert check_consistency(v0, v3)
     assert check_consistency(v0, v3_split)
     assert check_consistency(v0, tc_pc_uc_split)
+    assert check_consistency(v0, tc_pc_uc)
+    assert check_consistency(v0, rc_tc_pc_ruc)
+    
     save_to_excel(v0, "v0", sheet_name="sheet3")
     save_to_excel(v1, "v1", sheet_name="sheet3")
     save_to_excel(v2, "v2", sheet_name="sheet3")
     save_to_excel(v3, "v3", sheet_name="sheet3")
     save_to_excel(v3_split, "v3_split", sheet_name="sheet3")
     save_to_excel(tc_pc_uc_split, "tc_pc_uc_split", sheet_name="sheet3")
+    save_to_excel(tc_pc_uc, "tc_pc_uc", sheet_name="sheet3")
+    save_to_excel(rc_tc_pc_ruc, "rc_tc_pc_ruc", sheet_name="sheet3")
 
-    show_cache_hit_rate(v3_split, "rc tc pc uc ")
-    # show_cache_hit_rate(tc_pc_uc_split, "tc pc uc")
+    # show_cache_hit_rate(v3_split, "rc tc pc uc ")
+    show_cache_hit_rate(rc_tc_pc_ruc, "tc pc uc ruc")
 

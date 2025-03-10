@@ -72,6 +72,7 @@ class symbolic_engine:
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
+        self.useRUC = args.get('useRUC', False)
         self.useSimplify = args.get('useSimplify', True)
         self.usePathProjectionCache = args.get('usePathProjectionCache', False)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
@@ -84,6 +85,7 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
+        self.ruc = UnsatCoreCache()
         self.unsatCoreCache = UnsatCoreCache()
         self.pathRegCache = SmtCache()
         self.pathMemCache = SmtCache()
@@ -191,6 +193,14 @@ class symbolic_engine:
     def disablePathProjectionCache(self):
         self.logger.info(f"Disable path projection cache.")
         self.usePathProjectionCache = False
+
+    def enableRUC(self):
+        self.logger.info(f"Enable RUC.")
+        self.useRUC = True
+
+    def disableRUC(self):
+        self.logger.info(f"Disable RUC.")
+        self.useRUC = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -512,16 +522,32 @@ class symbolic_engine:
         if has:
             self.logger.info(f"Redundant cache hit: {sat}")
             return sat
-        else:
-            self.logger.info("Redundant cache miss.")
-            _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
-            self.solvingTime.append(solvingTime)
+        
+        self.logger.info("Redundant cache miss.")
+        if self.useRUC:
+            condList = self.splitLandNode(cond)
+            if self.useSimplify:
+                condList = list(map(self.simplifyAstNode, condList))
+            if self.ruc.query(condList):
+                self.logger.info("RUC cache hit.")
+                return False
 
-            if status == SOLVER_STATE.TIMEOUT:
-                raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
-            sat = True if status == SOLVER_STATE.SAT else False
-            self.redundantCache.put(cond, sat)
-            return sat
+        if self.useRUC:
+            _, core, status, solvingTime = self.ctx.getModelwithCore(condList, status=True, timeout=self.solverTimeout)
+        else:
+            _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
+        self.solvingTime.append(solvingTime)
+
+        if status == SOLVER_STATE.TIMEOUT:
+            raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
+        elif status == SOLVER_STATE.UNSAT:
+            if self.useRUC:
+                coreConstraint = [condList[i] for i in core]
+                self.ruc.put(coreConstraint)
+        
+        sat = True if status == SOLVER_STATE.SAT else False
+        self.redundantCache.put(cond, sat)
+        return sat
         
     def checkPathProjection(self, cache: SmtCache, pathEffect: AstNode) -> bool:
         hit, _ = cache.get(pathEffect)
@@ -847,7 +873,7 @@ class symbolic_engine:
             if self.useUnsatCoreCache:
                 constraintList = self.splitLandNode(constraint)
                 if self.useSimplify:
-                    constraintList = [self.simplifyAstNode(expr) for expr in constraintList]
+                    constraintList = list(map(self.simplifyAstNode, constraintList))
                 if self.unsatCoreCache.query(constraintList):
                     self.logger.info(f"Unsat core cache hit.")
                     return False, None
