@@ -135,6 +135,26 @@ def check_consistency(res1: list[LogEntry], res2: list[LogEntry]) -> bool:
                 return False
     return True
 
+def show_cache_hit_rate(log_entries: list[LogEntry], cache_name: str):
+    for item in log_entries:
+        hit_rate = dict()
+        if "tc" in cache_name and item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt > 0:
+            hit_rate["tc"] = item.trivial_cache_hit_cnt / (item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt)
+    
+        if "rc" in cache_name and item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt > 0:
+            hit_rate["rc"] = item.redundant_cache_hit_cnt / (item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt)
+    
+        if "pc" in cache_name:
+            if item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt > 0:
+                hit_rate["pc_reg"] = item.pathReg_cache_hit_cnt / (item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt)
+            if item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt > 0:
+                hit_rate["pc_mem"] = item.pathMem_cache_hit_cnt / (item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt)
+        
+        if "uc" in cache_name and item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt > 0:
+            hit_rate["uc"] = item.unsat_core_cache_hit_cnt / (item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt)
+        
+        print(f"{item.function_name}: {hit_rate}")
+
 if __name__ == "__main__":
     # res_none = parse_log_file("experiment/clean-60s-none-v1/overall.log")
     # res_none_qfabv = parse_log_file("experiment/clean-60s-none_qfabv/overall.log")
@@ -181,8 +201,6 @@ if __name__ == "__main__":
     save_to_excel(v3_split, "v3_split", sheet_name="sheet3")
     save_to_excel(tc_pc_uc_split, "tc_pc_uc_split", sheet_name="sheet3")
 
-    for item in v0:
-        if item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt == 0:
-            continue
-        print(f"{item.function_name}: {item.redundant_cache_hit_cnt / (item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt)}")
+    show_cache_hit_rate(v3_split, "rc tc pc uc ")
+    # show_cache_hit_rate(tc_pc_uc_split, "tc pc uc")
 
