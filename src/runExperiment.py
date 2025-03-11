@@ -35,8 +35,8 @@ include_files = set()
 # base_path = "/home/cervol/EA/data/newlib-mini/"
 # base_path = "/home/cervol/EA/data/newlib-mixed/"
 # base_path = "/home/cervol/EA/data/superoptimization/"
-include_files = set()
-# include_files = set({"__hi0bits"})
+# include_files = set()
+# include_files = set({"wcsrchr"})
 
 if not os.path.exists(log_path):
     os.makedirs(log_path)
@@ -233,6 +233,8 @@ if __name__ == "__main__":
         engine.simplifyAstNode.cache_clear()
         engine.logger.info(func_res)
         logger.info(func_res)
+        logger.info(f"Total Simplify Time: {engine.totalSimplifyTime}")
+        logger.info(f"Total Simplify Calls: {engine.totalSimplifyCalls}")
         if engine.useTrivialCache:
             logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
             logger.info(f"trivial Cache miss cnt: {engine.trivialCache.misscnt}")
@@ -242,6 +244,7 @@ if __name__ == "__main__":
         if engine.useUnsatCoreCache:
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreCache.hitcnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreCache.misscnt}")
+            logger.info(f"unsatCore Cache total time: {engine.unsatCoreCache.totalTime}")
         if engine.usePathProjectionCache:
             logger.info(f"pathReg Cache hit cnt: {engine.pathRegCache.hitcnt}")
             logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
@@ -250,6 +253,7 @@ if __name__ == "__main__":
         if engine.useRUC:
             logger.info(f"RUC Cache hit cnt: {engine.ruc.hitcnt}")
             logger.info(f"RUC Cache miss cnt: {engine.ruc.misscnt}")
+            logger.info(f"RUC Cache total time: {engine.ruc.totalTime}")
         logger.info("")
 
         #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

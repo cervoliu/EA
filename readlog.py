@@ -28,6 +28,7 @@ class LogEntry:
     ruc_miss_cnt: int = 0
     Non_equivalence_pairs: set = field(default_factory=set)
     Timeout_pairs: set = field(default_factory=set)
+    cache_hit_rate: dict = field(default_factory=dict)
 
 def parse_log_file(file_path: str) -> list[LogEntry]:
     results, current_entry = [], None
@@ -83,7 +84,14 @@ def parse_log_file(file_path: str) -> list[LogEntry]:
 
     return results
 
-def save_to_excel(log_entries: list, name: str, excel_path: str = "runtime_details.xlsx", sheet_name: str = "Sheet1"):
+def runtime_val(x: LogEntry):
+        if x.counts.get('ERROR', 0) > 0:
+            return "ERROR"
+        if x.counts.get('TIMEOUT', 0) > 0:
+            return "TIMEOUT"
+        return sum(x.runtimes)
+
+def save_to_excel(log_entries: list, name: str, val = runtime_val, excel_path: str = "runtime_details.xlsx", sheet_name: str = "Sheet1"):
     # 读取现有 Excel（如果文件存在）
     file_exists = os.path.exists(excel_path)
     if file_exists:
@@ -94,16 +102,15 @@ def save_to_excel(log_entries: list, name: str, excel_path: str = "runtime_detai
                 df = pd.DataFrame()
     else:
         df = pd.DataFrame()
-
-    def val(x: LogEntry):
-        if x.counts.get('ERROR', 0) > 0:
-            return "ERROR"
-        if x.counts.get('TIMEOUT', 0) > 0:
-            return "TIMEOUT"
-        return sum(x.runtimes)
     
     # 提取数据
     new_data = {entry.function_name: val(entry) for entry in log_entries}
+    if val == runtime_val:
+        total = 0
+        for entry in log_entries:
+            total += sum(entry.runtimes)
+            total += entry.counts.get('TIMEOUT', 0) * 60
+        new_data.update({"Total": total})
     new_column = pd.Series(new_data, name=name)
 
     # 处理 DataFrame
@@ -139,81 +146,79 @@ def check_consistency(res1: list[LogEntry], res2: list[LogEntry]) -> bool:
                 return False
     return True
 
-def show_cache_hit_rate(log_entries: list[LogEntry], cache_name: str):
+def get_cache_hit_rate(log_entries: list[LogEntry], cache_name: str):
     for item in log_entries:
         hit_rate = dict()
         if "tc" in cache_name and item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt > 0:
             hit_rate["tc"] = item.trivial_cache_hit_cnt / (item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt)
+        else:
+            hit_rate["tc"] = -1
     
         if "rc" in cache_name and item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt > 0:
             hit_rate["rc"] = item.redundant_cache_hit_cnt / (item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt)
+        else:
+            hit_rate["rc"] = -1
     
         if "pc" in cache_name:
             if item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt > 0:
                 hit_rate["pc_reg"] = item.pathReg_cache_hit_cnt / (item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt)
+            else:
+                hit_rate["pc_reg"] = -1
             if item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt > 0:
                 hit_rate["pc_mem"] = item.pathMem_cache_hit_cnt / (item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt)
+            else:
+                hit_rate["pc_mem"] = -1
         
         if "uc" in cache_name and item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt > 0:
             hit_rate["uc"] = item.unsat_core_cache_hit_cnt / (item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt)
+        else:
+            hit_rate["uc"] = -1
         
         if "ruc" in cache_name and item.ruc_hit_cnt + item.ruc_miss_cnt > 0:
             hit_rate["ruc"] = item.ruc_hit_cnt / (item.ruc_hit_cnt + item.ruc_miss_cnt)
-        print(f"{item.function_name}: {hit_rate}")
+        else:
+            hit_rate["ruc"] = -1
+        item.cache_hit_rate = hit_rate
 
+def handle_ds():
+    rc = parse_log_file("experiment/clean-60s-rc-ds/overall.log")
+    rc_tc = parse_log_file("experiment/clean-60s-rc-tc-ds/overall.log")
+    rc_tc_pc = parse_log_file("experiment/clean-60s-rc-tc-pc-ds/overall.log")
+    rc_tc_pc_ruc = parse_log_file("experiment/clean-60s-rc-tc-pc-ruc-ds/overall.log")
+    rc_tc_pc_uc_ruc = parse_log_file("experiment/clean-60s-rc-tc-pc-uc-ruc-ds/overall.log")
+    rc_tc_pc_uc = parse_log_file("experiment/clean-60s-rc-tc-pc-uc-ds/overall.log")
+
+    assert check_consistency(rc, rc_tc)
+    assert check_consistency(rc, rc_tc_pc)
+    assert check_consistency(rc, rc_tc_pc_ruc)
+    assert check_consistency(rc, rc_tc_pc_uc_ruc)
+    assert check_consistency(rc, rc_tc_pc_uc)
+
+    save_to_excel(rc, "rc", runtime_val, "runtime_details_ds.xlsx")
+    save_to_excel(rc_tc, "rc_tc", runtime_val, "runtime_details_ds.xlsx")
+    save_to_excel(rc_tc_pc, "rc_tc_pc", runtime_val, "runtime_details_ds.xlsx")
+    save_to_excel(rc_tc_pc_ruc, "rc_tc_pc_ruc", runtime_val, "runtime_details_ds.xlsx")
+    save_to_excel(rc_tc_pc_uc_ruc, "rc_tc_pc_uc_ruc", runtime_val, "runtime_details_ds.xlsx")
+    save_to_excel(rc_tc_pc_uc, "rc_tc_pc_uc", runtime_val, "runtime_details_ds.xlsx")
+
+def handle_log_save():
+    v1 = parse_log_file("log-save/v1/overall.log")
+    v2 = parse_log_file("log-save/v2/overall.log")
+    v3 = parse_log_file("log-save/v3/overall.log")
+    v4 = parse_log_file("log-save/v4/overall.log")
+    assert check_consistency(v1, v2)
+    assert check_consistency(v1, v3)
+    assert check_consistency(v1, v4)
+
+    rc_tc_pc_ruc_dsruc = parse_log_file("experiment/clean-60s-rc-tc-pc-ruc-dsruc/overall.log")
+    assert check_consistency(v1, rc_tc_pc_ruc_dsruc)
+
+    save_to_excel(v1, "v1", runtime_val, "runtime_details.xlsx")
+    save_to_excel(v2, "v2", runtime_val, "runtime_details.xlsx")
+    save_to_excel(v3, "v3", runtime_val, "runtime_details.xlsx")
+    save_to_excel(v4, "v4", runtime_val, "runtime_details.xlsx")
+    save_to_excel(rc_tc_pc_ruc_dsruc, "rc_tc_pc_ruc_dsruc", runtime_val, "runtime_details.xlsx")
 if __name__ == "__main__":
-    # res_none = parse_log_file("experiment/clean-60s-none-v1/overall.log")
-    # res_none_qfabv = parse_log_file("experiment/clean-60s-none_qfabv/overall.log")
-    # res_tc = parse_log_file("experiment/clean-60s-tc-v1/overall.log")
-    # res_rc = parse_log_file("experiment/clean-60s-rc/overall.log")
-    # # res_pc = parse_log_file("experiment/clean-60s-pc-v1/overall.log")
-    # res_uc_0 = parse_log_file("experiment/clean-60s-uc_0-v1/overall.log")
-    # res_uc_1 = parse_log_file("experiment/clean-60s-uc_1-v1/overall.log")
-    # res_uc_2 = parse_log_file("experiment/clean-60s-uc_2-v1/overall.log")
-    # res_uc_qfabv = parse_log_file("experiment/clean-60s-uc_qfabv/overall.log")
 
-    # assert check_consistency(res_none, res_tc)
-    # assert check_consistency(res_none, res_rc)
-    # # assert check_consistency(res_none, res_pc)
-    # assert check_consistency(res_none, res_uc_0)
-    # assert check_consistency(res_none, res_uc_1)
-    # assert check_consistency(res_none, res_uc_2)
-
-    # save_to_excel(res_none, "clean-60s-none")
-    # save_to_excel(res_tc, "clean-60s-tc")
-    # save_to_excel(res_rc, "clean-60s-rc")
-    # # save_to_excel(res_pc, "clean-60s-pc")
-    # save_to_excel(res_uc_0, "clean-60s-uc-0")
-    # save_to_excel(res_uc_1, "clean-60s-uc-1")
-    # save_to_excel(res_uc_2, "clean-60s-uc-2")
-    # save_to_excel(res_none_qfabv, "clean-60s-none_qfabv", sheet_name="QF_ABV")
-    # save_to_excel(res_uc_qfabv, "clean-60s-uc_qfabv", sheet_name="QF_ABV")
-
-    v0 = parse_log_file("experiment/clean-60s-rc/overall.log")
-    v1 = parse_log_file("experiment/clean-60s-rc-tc/overall.log")
-    v2 = parse_log_file("experiment/clean-60s-rc-tc-pc/overall.log")
-    v3 = parse_log_file("experiment/clean-60s-rc-tc-pc-uc/overall.log")
-    v3_split = parse_log_file("experiment/clean-60s-rc-tc-pc-uc-split/overall.log")
-    tc_pc_uc_split = parse_log_file("experiment/clean-60s-tc-pc-uc-split/overall.log")
-    tc_pc_uc = parse_log_file("experiment/clean-60s-tc-pc-uc/overall.log")
-    rc_tc_pc_ruc = parse_log_file("experiment/clean-60s-rc-tc-pc-ruc/overall.log")
-    assert check_consistency(v0, v1)
-    assert check_consistency(v0, v2)
-    assert check_consistency(v0, v3)
-    assert check_consistency(v0, v3_split)
-    assert check_consistency(v0, tc_pc_uc_split)
-    assert check_consistency(v0, tc_pc_uc)
-    assert check_consistency(v0, rc_tc_pc_ruc)
-    
-    save_to_excel(v0, "v0", sheet_name="sheet3")
-    save_to_excel(v1, "v1", sheet_name="sheet3")
-    save_to_excel(v2, "v2", sheet_name="sheet3")
-    save_to_excel(v3, "v3", sheet_name="sheet3")
-    save_to_excel(v3_split, "v3_split", sheet_name="sheet3")
-    save_to_excel(tc_pc_uc_split, "tc_pc_uc_split", sheet_name="sheet3")
-    save_to_excel(tc_pc_uc, "tc_pc_uc", sheet_name="sheet3")
-    save_to_excel(rc_tc_pc_ruc, "rc_tc_pc_ruc", sheet_name="sheet3")
-
-    # show_cache_hit_rate(v3_split, "rc tc pc uc ")
-    show_cache_hit_rate(rc_tc_pc_ruc, "tc pc uc ruc")
-
+    handle_ds()
+    handle_log_save()

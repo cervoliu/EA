@@ -9,6 +9,16 @@
 - [ ] Consistent/Global Cache
 
 -----------------------------------------------------------------
+### Mar 10 TODO:
+- v0: 无 -rc cache，但有 redundant check
+- v1: -rc
+- v2: -rc -tc
+- v3: -rc -tc -pc
+- v4: -rc -tc -pc -ruc
+- simplify 调用只能调用跟语法有关的化简，不能开 solver
+- 做完 simp 之后重新实验
+
+-----------------------------------------------------------------
 ###  Mar 4 TODO:
 - [] 新特性：path projection cache（-pc？）都假设第一个参数是不变的src program 然后check reg和check mem的时候cache二元组：(p, regast)和(p, memast)，如果在比较的时候发现这个二元组是和src program等价的那么循环可以直接continue（虽然算法里面写的是直接减掉 但是实现的话continue感觉实现方便一些）不过是不是要把二元组转化为公式p->regast然后再simp可能要打个问号
 - [] 分析uc超时的原因 

@@ -45,6 +45,8 @@ class UnsatCoreCache:
         self.n = 31
         self.trie = BinaryTrie()
 
+        self.totalTime = 0
+
     def signature(self, core) -> bitarray:
         """
         Get the signature of an unsat core
@@ -70,6 +72,9 @@ class UnsatCoreCache:
         Return `True` if finds a subset of the constraintList in the cache,
         otherwise return `False`
         """
+        import time
+        start_time = time.perf_counter()
+
         constraintList = sorted(constraintList, key=lambda x: x.getHash())
         q = self.signature(constraintList)
         candidate = self.trie.getCandidate(q)
@@ -83,6 +88,9 @@ class UnsatCoreCache:
                 self.hitcnt += 1
                 return True
         self.misscnt += 1
+
+        cache_time = time.perf_counter() - start_time
+        self.totalTime += cache_time
         return False
     
     def size(self) -> int:

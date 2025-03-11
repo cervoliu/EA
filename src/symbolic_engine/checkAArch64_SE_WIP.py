@@ -108,6 +108,8 @@ class symbolic_engine:
         REGITSIZE = self.ctx.getGprBitSize()
         self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
         self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
+        self.totalSimplifyTime = 0
+        self.totalSimplifyCalls = 0
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -460,6 +462,7 @@ class symbolic_engine:
             self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
         self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+        # self.ctx.setMode(MODE.AST_OPTIMIZATIONS, True)
 
     def symbolize_all_regs(self):
         blockNames = {"wsp"}
@@ -503,12 +506,18 @@ class symbolic_engine:
 
     @cache
     def simplifyAstNode(self, ast: AstNode) -> AstNode:
+        if not self.useSimplify: return ast
+        start_time = time.perf_counter()
         if self.solver != SOLVER.Z3:
             self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
             return ast
         debug_print(f"Before simplifying ast: {ast}")
         res = self.ctx.simplify(ast, solver=True)
         debug_print(f"After simplifying ast: {res}")
+
+        simplify_time = time.perf_counter() - start_time
+        self.totalSimplifyTime += simplify_time
+        self.totalSimplifyCalls += 1
         return res
     
     def checkRedundant(self, cond: AstNode) -> bool:
@@ -516,8 +525,7 @@ class symbolic_engine:
         Returns True if cond is satisfiable, otherwise False.
         Note: `cond` is usually a path condition.
         """
-        if self.useSimplify:
-            cond = self.simplifyAstNode(cond)
+        cond = self.simplifyAstNode(cond)
         has, sat = self.redundantCache.get(cond)
         if has:
             self.logger.info(f"Redundant cache hit: {sat}")
@@ -526,8 +534,7 @@ class symbolic_engine:
         self.logger.info("Redundant cache miss.")
         if self.useRUC:
             condList = self.splitLandNode(cond)
-            if self.useSimplify:
-                condList = list(map(self.simplifyAstNode, condList))
+            # condList = list(map(self.simplifyAstNode, condList))
             if self.ruc.query(condList):
                 self.logger.info("RUC cache hit.")
                 return False
@@ -859,8 +866,7 @@ class symbolic_engine:
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
-                if self.useSimplify:
-                    constraint = self.simplifyAstNode(constraint)
+                constraint = self.simplifyAstNode(constraint)
                 has, model = self.trivialCache.get(constraint)
                 if has:
                     sat = False if model is None else True
@@ -872,8 +878,7 @@ class symbolic_engine:
             # Unsat Core Cache
             if self.useUnsatCoreCache:
                 constraintList = self.splitLandNode(constraint)
-                if self.useSimplify:
-                    constraintList = list(map(self.simplifyAstNode, constraintList))
+                constraintList = list(map(self.simplifyAstNode, constraintList))
                 if self.unsatCoreCache.query(constraintList):
                     self.logger.info(f"Unsat core cache hit.")
                     return False, None
@@ -951,8 +956,7 @@ class symbolic_engine:
                 res2Value, _, pathCond2 = res2
                 if self.usePathProjectionCache:
                     pathReg2 = ast.lor([ast.lnot(pathCond2), self.dummyReg == res2Value])
-                    if self.useSimplify:
-                        pathReg2 = self.simplifyAstNode(pathReg2)
+                    pathReg2 = self.simplifyAstNode(pathReg2)
                     if self.checkPathProjection(self.pathRegCache, pathReg2): continue
                 for res1 in register1:
                     res1Value, _, pathCond1 = res1
@@ -981,8 +985,7 @@ class symbolic_engine:
                 _, memoryArray2, pathCond2 = res2
                 if self.usePathProjectionCache:
                     pathMem2 = ast.lor([ast.lnot(pathCond2), self.dummyMem == memoryArray2])
-                    if self.useSimplify:
-                        pathMem2 = self.simplifyAstNode(pathMem2)
+                    pathMem2 = self.simplifyAstNode(pathMem2)
                     if self.checkPathProjection(self.pathMemCache, pathMem2): continue
                 for res1 in result1:
                     _, memoryArray1, pathCond1 = res1
@@ -1086,8 +1089,13 @@ class symbolic_engine:
             self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
+        self.logger.info(f"Total check time: {self.checkTime}s")
+
         self.logger.info(f"Total constraint solver time: {sum(self.solvingTime)} ms")
         self.logger.info(f"Number of solver calls: {len(self.solvingTime)}")
+
+        self.logger.info(f"Total Simplify time: {self.totalSimplifyTime}s")
+        self.logger.info(f"Total Simplify calls: {self.totalSimplifyCalls}")
         if self.verbose:
             for i, t in enumerate(self.solvingTime):
                 self.logger.info(f"Constraint solver time {i}: {t} ms")
@@ -1111,6 +1119,10 @@ class symbolic_engine:
             self.logger.info(f"PathMem cache size : {self.pathMemCache.size()}")
             self.logger.info(f"PathMem cache hit : {self.pathMemCache.hitcnt}")
             self.logger.info(f"PathMem cache miss: {self.pathMemCache.misscnt}")
+        if self.useRUC:
+            self.logger.info(f"RUC cache size : {self.ruc.size()}")
+            self.logger.info(f"RUC cache hit : {self.ruc.hitcnt}")
+            self.logger.info(f"RUC cache miss: {self.ruc.misscnt}")
         return result, model
     
 
@@ -1118,19 +1130,20 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-clean/argz_next"
+    prefix = "/home/cervol/EA/data/newlib-clean/a64l"
 
     engine.setSolver("z3")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
-    # engine.disableSimplify()
+    engine.disableSimplify()
     # engine.enableUnsatCoreCache()
+    engine.enableRUC()
     # engine.enablePathProjectionCache()
-    # engine.enableTrivialCache()
+    engine.enableTrivialCache()
     engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/argz_next.s"
-    asmFile2 = f"{prefix}/gcc_o2/argz_next.s"
+    asmFile1 = f"{prefix}/gcc_o0/a64l.s"
+    asmFile2 = f"{prefix}/gcc_o3/a64l.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
