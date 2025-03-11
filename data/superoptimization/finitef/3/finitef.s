@@ -1,5 +1,5 @@
-bics wzr, w8, w9
-subs w1, w9, 1
-mov w8, 2139095040
+mov w8, 4
+b L0
 L0:
-cset w0, vc
+subs wzr, w8, wzr
+cset w0, gt

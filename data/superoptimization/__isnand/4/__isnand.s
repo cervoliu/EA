@@ -1,7 +1,9 @@
-subs w0, w0, w1, lsr 24
-usubw v0.2d, v0.2d, v0.2s
-adcs w1, w8, w1
-movk x9, 12
-fneg h0, h0
 L0:
-cset w0, eq
+fmov x9, d0
+mov w8, 2146435072
+cmn w9, 0
+cset w10, ne
+ubfx x9, x9, 32, 31
+cmp w9, w8
+cset w0, hi
+ret

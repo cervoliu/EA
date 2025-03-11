@@ -10,9 +10,8 @@ ldr x3, [x0, x10]
 ldr x2, [x0], 8
 L2:
 sub x4, x2, x8
-orr x6, x2, 9187201950435737471
 bics x4, x4, x6
-ccmn x2, x3, 0, eq
+ccmp x2, x3, 0, eq
 b.eq L1
 eor x5, x2, x3
 orr x6, x5, x4
@@ -27,8 +26,8 @@ lsr x2, x2, 56
 sub x0, x2, x3, lsr 56
 ret
 L4:
-ldr x3, [x0, x10]
 and x0, x0, -8
+ldr x3, [x0, x10]
 ldr x2, [x0], 8
 neg x9, x1, lsl 3
 mov x6, -1
@@ -66,8 +65,8 @@ ldr x2, [x0], 8
 bics x4, x4, x6
 ccmp x2, x3, 0, eq
 b.eq L8
-lsl x6, x4, x9
 eor x5, x2, x3
+lsl x6, x4, x9
 orr x6, x5, x6
 cbnz x6, L3
 L9:

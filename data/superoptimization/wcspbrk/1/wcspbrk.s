@@ -7,8 +7,8 @@ L1:
 ldr w8, [x0, 4]!
 cbz w8, L5
 L2:
-mov x10, x1
 cbz w9, L1
+mov x10, x1
 mov w11, w9
 L3:
 cmp w8, w11

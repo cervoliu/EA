@@ -1,9 +1,10 @@
-sminv s0, v0.4s
+fmov x9, d0
 mov w8, 2146435072
-L0:
-ubfx x9, x8, 16, 31
+cmp w9, 0
+sbfiz x9, x9, 32, 31
 cset w10, ne
-orr w9, w9, w10
-ngcs w9, w8
-cset w0, hi
+L0:
+cmp w9, w8
+csetm w0, eq
 ret
+fmov h0, w1

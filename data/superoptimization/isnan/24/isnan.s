@@ -1,6 +1,6 @@
-fmov x9, d0
 L0:
-csetm w10, ne
-cmp w9, w10
-cset w0, vs
-subs w8, w9, w10
+fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x8, 32, 5
+cmp w9, w8
+csetm w0, hi

@@ -1,8 +1,7 @@
 L0:
-mov w8, -7
-adr x9, L0
-clz v0.2s, v0.2s
+movz w1, 7
+fmov x9, d0
+sqsub v0.8b, v0.8b, v0.8b
+orr w8, w9, w1
 cmp w9, w8
-cset w0, hi
-lsr w1, w9, w8
-cbnz w0, L0
+csetm w0, hi

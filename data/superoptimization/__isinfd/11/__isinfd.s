@@ -1,13 +1,7 @@
+umin v0.2s, v0.2s, v0.2s
+fmov x8, v0.2d[1]
+fmul v0.4s, v0.4s, v0.4s
+rsubhn2 v0.8h, v0.4s, v0.4s
+extr x0, x8, x8, 8
+addp d0, v0.2d
 L0:
-fmov x9, d0
-mov w8, -2146435072
-cmp w9, 0
-cset w10, ne
-orr w9, w9, w10
-mov w10, 2146435072
-add w8, w9, w8
-sub w9, w10, w9
-orr w8, w9, w8
-asr w8, w8, 31
-add w0, w8, 1
-ret

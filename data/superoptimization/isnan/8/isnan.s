@@ -1,5 +1,8 @@
-L0:
-mov w8, 2146435072
 fmov x9, d0
-ngcs w9, w8
-cset w0, gt
+mov w8, -1
+tbnz w9, 5, L0
+L0:
+cmp w9, 0
+cmp w9, w8
+ubfiz x9, x9, 3, 24
+cset w0, hi

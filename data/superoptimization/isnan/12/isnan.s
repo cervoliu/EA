@@ -1,7 +1,9 @@
-bit v0.8b, v0.8b, v0.8b
-mov w8, 2146435072
-csetm w10, ne
-fmov x9, d0
-cmn w9, 0
 L0:
-csetm w0, hi
+fmov x9, d0
+cset w10, ne
+ubfx x9, x9, 32, 31
+mov w8, 2146435072
+cmp w9, w8
+cset w0, hi
+cmp w9, 0
+ret

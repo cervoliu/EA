@@ -1,5 +1,8 @@
-mov w8, -5
 L0:
-tst w8, w8
-csetm w0, vs
-fmaxnmp v0.4h, v0.4h, v0.4h
+fmov w9, s0
+mov w8, 2139095040
+cmp w9, w8
+csetm w0, eq
+ret
+fmul v0.4s, v0.4s, v0.4s
+fmov h0, x9

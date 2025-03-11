@@ -1,7 +1,9 @@
-cset w10, vs
-mov w8, 2146435072
-ubfx x9, x10, 0, 31
-csinc x10, x10, x9, hs
 L0:
+fmov x9, d0
+ubfx x9, x9, 32, 31
+cset w10, ne
+orr w9, w9, w10
+mov w8, 2146435072
 cmp w9, w8
-csetm w0, hi
+cset w0, hi
+ret

@@ -1,4 +1,5 @@
-sminv h0, v0.4h
-cmn w8, w10
+fmov w9, s0
 L0:
-cset w0, hs
+mov w8, -3
+cmn w9, w8
+cset w0, eq

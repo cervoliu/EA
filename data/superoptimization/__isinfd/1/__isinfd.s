@@ -1,8 +1,10 @@
-mov w8, -2146435072
-sabal2 v0.2d, v0.4s, v0.4s
-usubw2 v0.4s, v0.4s, v0.8h
-mov w8, -8
-bic v0.16b, v0.16b, v0.16b
-asr w8, w8, 31
-add w0, w8, 1
 L0:
+csetm w10, ne
+fmov x9, d0
+uabd v0.2s, v0.2s, v0.2s
+fmov x8, d0
+lsr w8, w9, w8
+sub w9, w10, w9
+orr w8, w9, w8
+asr w8, w8, 24
+adds w0, w8, 1

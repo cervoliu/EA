@@ -1,4 +1,4 @@
-mov w8, 3
-adcs w9, w8, w8
-cset w0, ne
+fmov s9, w0
+bics wzr, w8, w9
 L0:
+cset w0, vc

@@ -1,9 +1,5 @@
 L0:
-cset w10, le
-fmov x9, d0
-mov w8, 2146435072
-ubfx x9, x9, 32, 31
-cmp w9, 0
-cmp w9, w8
-csetm w0, hi
-ret
+smov x9, v0.b[8]
+cmp w9, w9
+fmul s0, s0, s0
+csetm w0, gt

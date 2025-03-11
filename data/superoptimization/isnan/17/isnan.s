@@ -1,6 +1,9 @@
 L0:
-mov w8, 2146435072
 fmov x9, d0
+mov w8, 2146435072
+ubfx x9, x9, 32, 31
+cset w10, ne
+orr w9, w9, w10
 cmp w9, w8
-fmax d0, d0, d0
-cset w0, eq
+cset w0, hi
+ret

@@ -1,5 +1,4 @@
+not v0.8b, v0.8b
+cmp w1, w8
 L0:
-fmov w9, s0
-mov w8, -6
-cmp w9, w8
-csetm w0, eq
+cset w0, hi

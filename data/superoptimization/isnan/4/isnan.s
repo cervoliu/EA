@@ -1,6 +1,6 @@
-umov w9, v0.8h[4]
-cmp w9, w9
+fmov x9, d0
+fmov w8, h0
+cmn w9, w8
+cmn w9, 7
 L0:
-sqsub v0.2s, v0.2s, v0.2s
 cset w0, hi
-saddlv h0, v0.8b
