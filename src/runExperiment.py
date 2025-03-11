@@ -220,9 +220,10 @@ if __name__ == "__main__":
                 for j in range(i + 1, len(files)):
                     check(i, j)
         else:
-            # Ensure the file from the "gcc_o0" option is first in the list
+            # Ensure either "gcc_o0" is the base version (translation validation)
+            # or "0" is the base version (superoptimization)
             for idx, file in enumerate(files):
-                if os.path.basename(os.path.dirname(file)) == "gcc_o0":
+                if os.path.basename(os.path.dirname(file)) == "gcc_o0" or os.path.basename(os.path.dirname(file)) == "0":
                     files[0], files[idx] = files[idx], files[0]
                     break
 
