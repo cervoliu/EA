@@ -14,14 +14,14 @@ parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeou
 parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
 parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
-parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off). Note: `-tc` requires the solver to be z3.')
-parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off). Note: `-rc` requires the solver to be z3.')
-parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off). Note: `-uc` requires the solver to be z3.')
-parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off). Note: `-ds` requires the solver to be z3.')
-parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off). Note: `-pc` requires the solver to be z3.')
+parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off).')
+parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
+parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
+parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
+parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off).')
 parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
-parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off). Note: `-ruc` requires the solver to be z3.')
+parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
 
 args = parser.parse_args()
 
@@ -36,7 +36,7 @@ include_files = set()
 # base_path = "/home/cervol/EA/data/newlib-mixed/"
 # base_path = "/home/cervol/EA/data/superoptimization/"
 # include_files = set()
-# include_files = set({"wcsrchr"})
+# include_files = set({"a64l"})
 
 if not os.path.exists(log_path):
     os.makedirs(log_path)
@@ -60,7 +60,7 @@ def resetEngine(func_name):
     logFile = f"{saveDir}/{func_name}/engine.log"
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
-    engine.setSolver("z3")
+    engine.setSolver("bitwuzla")
     engine.setSolverTimeOut(global_timeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)

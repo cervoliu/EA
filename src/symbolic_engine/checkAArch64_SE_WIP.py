@@ -505,9 +505,6 @@ class symbolic_engine:
     def simplifyAstNode(self, ast: AstNode) -> int:
         if not self.useSimplify: return ast.getHash()
         start_time = time.perf_counter()
-        if self.solver != SOLVER.Z3:
-            self.logger.warning(f"Can not simplify AstNode. Current solver is {self.solver}. Please specify Z3 solver.")
-            return ast
         debug_print(f"Before simplifying ast: {ast}")
         res = self.ctx.EA_simplify(ast)
         debug_print(f"After simplifying ast: {res}")
@@ -1125,7 +1122,7 @@ if __name__ == "__main__":
 
     prefix = "/home/cervol/EA/data/superopt-clean/__reclaim_buf"
 
-    engine.setSolver("z3")
+    engine.setSolver("bitwuzla")
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
     # engine.disableSimplify()
