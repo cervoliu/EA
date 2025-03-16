@@ -104,10 +104,6 @@ class symbolic_engine:
 
         self.solvingTime = []
 
-        ast = self.ctx.getAstContext()
-        REGITSIZE = self.ctx.getGprBitSize()
-        self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
-        self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
         self.totalSimplifyTime = 0
         self.totalSimplifyCalls = 0
 
@@ -469,7 +465,8 @@ class symbolic_engine:
         for reg in self.ctx.getAllRegisters():
             try:
                 if reg.getName() not in blockNames:
-                    self.ctx.symbolizeRegister(reg, reg.getName())
+                    if reg.getId() == self.ctx.getParentRegister(reg).getId():
+                        self.ctx.symbolizeRegister(reg, reg.getName())
             except TypeError as e:
                 # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
                 pass
@@ -860,6 +857,10 @@ class symbolic_engine:
         timeoutCnt = 0
         unknownCnt = 0
         oomCnt = 0
+
+        REGITSIZE = self.ctx.getGprBitSize()
+        self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
+        self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
 
         def solve(constraintList) -> Tuple[bool, dict]:
             constraint = ast.land(constraintList)
