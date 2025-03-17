@@ -12,6 +12,7 @@ import sys
 from asm2byte import asmFile2Byte, asmStr2Byte, DEF_TEXT_ADDR
 import json
 from enum import Enum, auto
+import resource
 
 _ctx = TritonContext(ARCH.AARCH64)
 
@@ -56,6 +57,66 @@ class symbolic_engine:
     class CHECKMODE(Enum):
         WHOLEMEM = auto()
         PERBYTE = auto()
+
+    class TimeTracker:
+        """
+        All time metrics are CPU time by resource.getrusage(resource.RUSAGE_THREAD)
+        """
+        def __init__(self):
+            self.symExe_usr = []
+            self.symExe_sys = []
+
+            self.eqCheck_usr = []
+            self.eqCheck_sys = []
+
+            self.simp_usr = []
+            self.simp_sys = []
+            self.simp_calls = 0
+
+            self.solver_usr = []
+            self.solver_sys = []
+            self.solver_calls = 0
+
+            self.solver_by_triton = []
+
+        def show(self, logger):
+
+            logger.info(f"================================")
+            logger.info(f"equivalence checking time:")
+            logger.info(f"CPU: {sum(self.eqCheck_usr) + sum(self.eqCheck_sys)}")
+            logger.info(f"usr: {sum(self.eqCheck_usr)}")
+            logger.info(f"sys: {sum(self.eqCheck_sys)}")
+            logger.info(f"================================")
+            logger.info(f"solver time:")
+            logger.info(f"solver time by triton: {sum(self.solver_by_triton)}")
+            logger.info(f"CPU: {sum(self.solver_usr) + sum(self.solver_sys)}")
+            logger.info(f"usr: {sum(self.solver_usr)}")
+            logger.info(f"sys: {sum(self.solver_sys)}")
+            logger.info(f"solver calls: {self.solver_calls}")
+            logger.info(f"================================")
+            logger.info(f"simplify time:")
+            logger.info(f"CPU: {sum(self.simp_usr) + sum(self.simp_sys)}")
+            logger.info(f"usr: {sum(self.simp_usr)}")
+            logger.info(f"sys: {sum(self.simp_sys)}")
+            logger.info(f"simplify calls: {self.simp_calls}")
+            logger.info(f"================================")
+
+        def clear(self):
+            self.symExe_usr.clear()
+            self.symExe_sys.clear()
+
+            self.eqCheck_usr.clear()
+            self.eqCheck_sys.clear()
+
+            self.simp_usr.clear()
+            self.simp_sys.clear()
+            self.simp_calls = 0
+
+            self.solver_usr.clear()
+            self.solver_sys.clear()
+            self.solver_calls = 0
+
+            self.solver_by_triton.clear()
 
     memPrefix = "mem"
     addrPrefix = "addr"
@@ -102,10 +163,7 @@ class symbolic_engine:
         self.setSolver(args.get('solver', 'z3'))
         self.setSolveMethod(args.get('solveMethod', 'empty'))
 
-        self.solvingTime = []
-
-        self.totalSimplifyTime = 0
-        self.totalSimplifyCalls = 0
+        self.timeTracker = self.TimeTracker()
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -506,12 +564,14 @@ class symbolic_engine:
         if not self.useSimplify: return ast.getHash()
         start_time = time.perf_counter()
         debug_print(f"Before simplifying ast: {ast}")
+        start_usage = resource.getrusage(resource.RUSAGE_THREAD)
         res = self.ctx.EA_simplify(ast)
+        end_usage = resource.getrusage(resource.RUSAGE_THREAD)
         debug_print(f"After simplifying ast: {res}")
-
-        simplify_time = time.perf_counter() - start_time
-        self.totalSimplifyTime += simplify_time
-        self.totalSimplifyCalls += 1
+ 
+        self.timeTracker.simp_usr.append(end_usage.ru_utime - start_usage.ru_utime)
+        self.timeTracker.simp_sys.append(end_usage.ru_stime - start_usage.ru_stime)
+        self.timeTracker.simp_calls += 1
         return res
     
     def checkRedundant(self, cond: AstNode) -> bool:
@@ -519,13 +579,13 @@ class symbolic_engine:
         Returns True if cond is satisfiable, otherwise False.
         Note: `cond` is usually a path condition.
         """
-        sign = self.simplifyAstNode(cond)
-        has, sat = self.redundantCache.get(sign)
-        if has:
-            self.logger.info(f"Redundant cache hit: {sat}")
-            return sat
-        
-        self.logger.info("Redundant cache miss.")
+        if self.useRedundantCache:
+            sign = self.simplifyAstNode(cond)
+            has, sat = self.redundantCache.get(sign)
+            if has:
+                self.logger.info(f"Redundant cache hit: {sat}")
+                return sat
+
         if self.useRUC:
             condList = self.splitLandNode(cond)
             signList = list(map(self.simplifyAstNode, condList))
@@ -533,11 +593,16 @@ class symbolic_engine:
                 self.logger.info("RUC cache hit.")
                 return False
 
+        before_solve_usage = resource.getrusage(resource.RUSAGE_THREAD)
         if self.useRUC:
             _, core, status, solvingTime = self.ctx.getModelwithCore(condList, status=True, timeout=self.solverTimeout)
         else:
             _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
-        self.solvingTime.append(solvingTime)
+        after_solve_usage = resource.getrusage(resource.RUSAGE_THREAD)
+        self.timeTracker.solver_usr.append(after_solve_usage.ru_utime - before_solve_usage.ru_utime)
+        self.timeTracker.solver_sys.append(after_solve_usage.ru_stime - before_solve_usage.ru_stime)
+        self.timeTracker.solver_calls += 1
+        self.timeTracker.solver_by_triton.append(solvingTime)
 
         if status == SOLVER_STATE.TIMEOUT:
             raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
@@ -547,7 +612,9 @@ class symbolic_engine:
                 self.ruc.put(coreConstraint)
         
         sat = True if status == SOLVER_STATE.SAT else False
-        self.redundantCache.put(sign, sat)
+        if self.useRedundantCache:
+            self.redundantCache.put(sign, sat)
+
         return sat
         
     def checkPathProjection(self, cache: SmtCache, pathEffect: int) -> bool:
@@ -794,8 +861,7 @@ class symbolic_engine:
                 if pathHash not in pathHashes:
                     result.append(retVal)
                     pathHashes.add(pathHash)
-                    if tc_path is not None:
-                        pathConditions.append(pathCondition)
+                    pathConditions.append(pathCondition)
                     # testCases.extend(self.generate_test_case(pathCondition, path))
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
@@ -853,6 +919,7 @@ class symbolic_engine:
 
         def solve(constraintList) -> Tuple[bool, dict]:
             constraint = ast.land(constraintList)
+            # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
@@ -876,12 +943,18 @@ class symbolic_engine:
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
+
+            before_solver_usage = resource.getrusage(resource.RUSAGE_THREAD)
             if self.useUnsatCoreCache:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
                 model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+            after_solver_usage = resource.getrusage(resource.RUSAGE_THREAD)
+            self.timeTracker.solver_usr.append(after_solver_usage.ru_utime - before_solver_usage.ru_utime)
+            self.timeTracker.solver_sys.append(after_solver_usage.ru_stime - before_solver_usage.ru_stime)
+            self.timeTracker.solver_calls += 1
+            self.timeTracker.solver_by_triton.append(solvingTime)
 
-            self.solvingTime.append(solvingTime)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
             unsound_msg = "Equivalence is therefore unsound. However, inequivalence is still sound."
@@ -954,9 +1027,8 @@ class symbolic_engine:
                         continue
                     # (preCond && path1 && path2) && (resV1 != resV2)
                     # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-                    if self.useRedundantCache:
-                        cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        if not self.checkRedundant(cond): continue
+                    cond = ast.land([pathCond1, pathCond2] + self.preCond)
+                    if not self.checkRedundant(cond): continue
 
                     res, model = solve([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
                     if res:
@@ -982,9 +1054,8 @@ class symbolic_engine:
                     # when checkMode is WHOLEMEM, the memoryArray is an AstNode
                     if memoryArray1.equalTo(memoryArray2):
                         continue
-                    if self.useRedundantCache:
-                        cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                        if not self.checkRedundant(cond): continue
+                    cond = ast.land([pathCond1, pathCond2] + self.preCond)
+                    if not self.checkRedundant(cond): continue
                     # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
                     res, model = solve([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
                     if res:
@@ -1005,8 +1076,7 @@ class symbolic_engine:
                     if memoryBytes1 == memoryBytes2:
                         continue
                     pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
-                    if self.useRedundantCache:
-                        if not self.checkRedundant(pathCrossConstraint): continue
+                    if not self.checkRedundant(pathCrossConstraint): continue
                     pathCross, pathCrossModel = solve([pathCond1, pathCond2] + self.preCond)
                     # First solve a total model
                     if pathCross:
@@ -1055,40 +1125,36 @@ class symbolic_engine:
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, cexPath=None):
-        self.solvingTime = []
         self.clearAllRecord()
+        self.timeTracker.clear()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
-        start = time.perf_counter()
         self.logger.info(f"==== Concolic executing {path1} ====")
+        before_symExe_usage = resource.getrusage(resource.RUSAGE_THREAD)
         result_code1 = self.symbolicExecution(path1)
+        after_symExe_usage = resource.getrusage(resource.RUSAGE_THREAD)
+        self.timeTracker.symExe_usr.append(after_symExe_usage.ru_utime - before_symExe_usage.ru_utime)
+        self.timeTracker.symExe_sys.append(after_symExe_usage.ru_stime - before_symExe_usage.ru_stime)
         self.clearAllRecord()
         self.logger.info(f"==== Concolic executing {path2} ====")
+        before_symExe_usage = resource.getrusage(resource.RUSAGE_THREAD)
         result_code2 = self.symbolicExecution(path2)
+        after_symExe_usage = resource.getrusage(resource.RUSAGE_THREAD)
+        self.timeTracker.symExe_usr.append(after_symExe_usage.ru_utime - before_symExe_usage.ru_utime)
+        self.timeTracker.symExe_sys.append(after_symExe_usage.ru_stime - before_symExe_usage.ru_stime)
         
-        time_before_check = time.perf_counter()
+        before_check_usage = resource.getrusage(resource.RUSAGE_THREAD)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
-        time_after_check = time.perf_counter()
-        self.checkTime = time_after_check - time_before_check
+        after_check_usage = resource.getrusage(resource.RUSAGE_THREAD)
+        self.timeTracker.eqCheck_usr.append(after_check_usage.ru_utime - before_check_usage.ru_utime)
+        self.timeTracker.eqCheck_sys.append(after_check_usage.ru_stime - before_check_usage.ru_stime)
 
-        end = time.perf_counter()
-        runningTimtStr = f"Running time: {time.strftime('%H:%M:%S', time.gmtime(end-start))}."
-        self.logger.info(runningTimtStr)
         if cexPath and not result:
             regular_cex = self.postProcess_cex(model, path1, path2)
             self.dumpCexToJson(regular_cex, cexPath)
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
-        self.logger.info(f"Total check time: {self.checkTime}s")
-
-        self.logger.info(f"Total constraint solver time: {sum(self.solvingTime)} ms")
-        self.logger.info(f"Number of solver calls: {len(self.solvingTime)}")
-
-        self.logger.info(f"Total Simplify time: {self.totalSimplifyTime}s")
-        self.logger.info(f"Total Simplify calls: {self.totalSimplifyCalls}")
-        if self.verbose:
-            for i, t in enumerate(self.solvingTime):
-                self.logger.info(f"Constraint solver time {i}: {t} ms")
+        self.timeTracker.show(self.logger)
 
         if self.useTrivialCache:
             self.logger.info(f"Trivial cache size : {self.trivialCache.size()}")
@@ -1120,9 +1186,10 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/superopt-clean/__reclaim_buf"
+    prefix = "/home/cervol/EA/data/newlib-clean/__ascii_mbtowc"
 
-    engine.setSolver("bitwuzla")
+    engine.setSolver('bitwuzla')
+    # engine.setSolver('z3')
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
     # engine.disableSimplify()
@@ -1133,7 +1200,7 @@ if __name__ == "__main__":
     engine.enableRedundantCache()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/0/__reclaim_buf.s"
-    asmFile2 = f"{prefix}/1/__reclaim_buf.s"
+    asmFile1 = f"{prefix}/gcc_o0/__ascii_mbtowc.s"
+    asmFile2 = f"{prefix}/gcc_o1/__ascii_mbtowc.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)

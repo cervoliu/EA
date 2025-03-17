@@ -60,7 +60,7 @@ def resetEngine(func_name):
     logFile = f"{saveDir}/{func_name}/engine.log"
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
-    engine.setSolver("bitwuzla")
+    engine.setSolver("z3")
     engine.setSolverTimeOut(global_timeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
@@ -101,11 +101,19 @@ class CheckStatus(Enum):
     TIMEOUT = auto()
     ERROR = auto()
 class CheckResult:
-    def __init__(self, status: CheckStatus, runtime: float = 0.0, solvertime: float = 0.0, solvercalls: int = 0, message: str = ""):
+    def __init__(self, status: CheckStatus,
+                 runtime: float = 0.0,
+                 solvertime: float = 0.0,
+                 solvercalls: int = 0,
+                 simptime: float = 0.0,
+                 simpcalls: int = 0,
+                 message: str = ""):
         self.status = status
         self.runtime = runtime
         self.solvertime = solvertime
         self.solvercalls = solvercalls
+        self.simptime = simptime
+        self.simpcalls = simpcalls
         self.message = message
 
     def __str__(self):
@@ -114,7 +122,12 @@ class CheckResult:
         elif self.status == CheckStatus.ERROR:
             return f"Result: ERROR: {self.message}"
         else:
-            return f"Result: status={self.status.name}, runtime={self.runtime}, solvertime={self.solvertime}, solvercalls={self.solvercalls}"
+            return  f"Result: status={self.status.name}\n" + \
+                    f"runtime={self.runtime}\n" + \
+                    f"solvertime={self.solvertime}\n" + \
+                    f"solvercalls={self.solvercalls}\n" + \
+                    f"simptime={self.simptime}\n" + \
+                    f"simpcalls={self.simpcalls}\n"
         
 class CheckResultAggregator:
     def __init__(self):
@@ -122,6 +135,8 @@ class CheckResultAggregator:
         self.runtimes = []
         self.solvertimes = []
         self.solvercalls = 0
+        self.simptimes = []
+        self.simpcalls = 0
 
     def add(self, result: CheckResult):
         self.counts[result.status] += 1
@@ -130,6 +145,8 @@ class CheckResultAggregator:
             self.runtimes.append(result.runtime)
             self.solvertimes.append(result.solvertime)
             self.solvercalls += result.solvercalls
+            self.simptimes.append(result.simptime)
+            self.simpcalls += result.simpcalls
 
     def stats(self, timelist: list):
         n = len(timelist)
@@ -156,16 +173,27 @@ class CheckResultAggregator:
                f"Runtime Stats: {self.stats(self.runtimes)}\n" + \
                f"Solver times: {self.solvertimes}\n" + \
                f"Solver time Stats: {self.stats(self.solvertimes)}\n" + \
-               f"Total solver calls: {self.solvercalls}"
+               f"Total solver calls: {self.solvercalls}\n" + \
+               f"Simp times: {self.simptimes}\n" + \
+               f"Simp time Stats: {self.stats(self.simptimes)}\n" + \
+               f"Total simp calls: {self.simpcalls}\n"
 
 def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
     """Wrapper to run the equivalence check."""
     try:
         equivalence, _ = func_timeout(global_timeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
-        runtime = engine.checkTime
-        solvertime = sum(engine.solvingTime) / 1000 # ms to s
-        solvercalls = len(engine.solvingTime)
-        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV, runtime=runtime, solvertime=solvertime, solvercalls=solvercalls)
+        runtime = sum(engine.timeTracker.eqCheck_usr) + sum(engine.timeTracker.eqCheck_sys)
+        solvertime = sum(engine.timeTracker.solver_usr) + sum(engine.timeTracker.solver_sys)
+        solvercalls = engine.timeTracker.solver_calls
+        simptime = sum(engine.timeTracker.simp_usr) + sum(engine.timeTracker.simp_sys)
+        simpcalls = engine.timeTracker.simp_calls
+        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV,
+                           runtime=runtime,
+                           solvertime=solvertime,
+                           solvercalls=solvercalls,
+                           simptime=simptime,
+                           simpcalls=simpcalls
+                           )
     except (FunctionTimedOut, TimeoutError) as e:
         if isinstance(e, FunctionTimedOut):
             timeoutReason = "engine timeout"
@@ -234,8 +262,6 @@ if __name__ == "__main__":
         engine.simplifyAstNode.cache_clear()
         engine.logger.info(func_res)
         logger.info(func_res)
-        logger.info(f"Total Simplify Time: {engine.totalSimplifyTime}")
-        logger.info(f"Total Simplify Calls: {engine.totalSimplifyCalls}")
         if engine.useTrivialCache:
             logger.info(f"trivial Cache hit cnt: {engine.trivialCache.hitcnt}")
             logger.info(f"trivial Cache miss cnt: {engine.trivialCache.misscnt}")
