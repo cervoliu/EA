@@ -139,13 +139,14 @@ class symbolic_engine:
 
     def readMemCallback(self, ctx: TritonContext, memAccess:MemoryAccess):
         """Collect every read mem"""
+        print(f"collect read memory {memAccess}")
         self.read_mem.add(memAccess)
 
     def writeMemCallback(self, ctx, memAccess:MemoryAccess, value):
         # if memAccess.getLeaAst():
         if not self.stackArray or \
             (not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName() != ctx.registers.sp.getName()):
-            debug_print(f"collect written memory {memAccess}")
+            print(f"collect written memory {memAccess}")
             self.write_mem.add(memAccess)
 
     def clearReadMemRecord(self):
