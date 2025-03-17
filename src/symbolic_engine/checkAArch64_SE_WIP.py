@@ -832,108 +832,95 @@ class symbolic_engine:
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
         return result, model
+    
+    def cexExecution(self, programPath: str, cexPath: str):
+        try:
+            with open(cexPath, "r") as file:
+                data = json.load(file)  # 解析 JSON 文件
+        except Exception as e:
+            raise ValueError(f"Reading json file {cexPath} error: {e}")
+
+        self.ctx.reset()
+        self.ctx.setSolver(self.solver)
+        self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
+        self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+        self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        if self.stackArray:
+            self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
+        # first set register
+        for k, v in list(data.items()):
+            if isinstance(k, str) and k.startswith("reg"):
+                regName = k[4:]
+                print(f"reg name: {regName}")
+                reg = self.ctx.getRegister(regName)
+                print(f"set register {reg} to {hex(v)}")
+                self.ctx.setConcreteRegisterValue(reg, v)
+
+        for k, v in list(data.items()):
+            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
+                k = k.replace(MEM_MODEL_PREFIX, "0x")
+                address = int(k, 16)
+                value = v
+                self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
+                print(f"setting the memory address {hex(address)} to byte {hex(v)}")
+            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):  
+                k = k.replace(STACK_MODEL_PREFIX, "0x")
+                address = int(k, 16)
+                value = v
+                memAccess = MemoryAccess(address, CPUSIZE.BYTE)
+                memAccess.setBaseRegister(self.ctx.registers.sp)
+                self.ctx.EA_setOnlyConcreteMemoryValue(memAccess, value, False)
+                print(f"setting the stack address {hex(address)} to byte {hex(v)}") 
+            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+                pass # ignore
+            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
+                pass # ignore
+            else:
+                pass
+            # endif        
+        # endfor
+        self.init_ctxt(programPath)
+        
+        pc = self.enrtyAddr
+        bound_record = dict()
+        while pc:
+            oldPc = pc
+            bound_record[pc] = bound_record.get(pc, 0) + 1
+            if bound_record[pc] > self.bound:
+                self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
+                return
+
+            old_x0 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x0)
+            old_x8 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x8)
+            old_x9 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x9)
+            print(f"old: x0: {hex(old_x0)} x8: {hex(old_x8)} x9: {hex(old_x9)}")
+
+            if not self.ctx.isConcreteMemoryValueDefined(pc, 4):
+                self.logger.warning(f"Attempting to execuate uninitialized memory address {hex(pc)}, drop this path")
+                return None
+
+            opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
+            instruction = Instruction(pc, opcode)
+            self.ctx.processing(instruction)
+            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
+
+            inst_str = instruction.getDisassembly()
+
+            new_x0 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x0)
+            new_x8 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x8)
+            new_x9 = self.ctx.getConcreteRegisterValue(self.ctx.registers.x9)
+            print(f"new: x0: {hex(new_x0)} x8: {hex(new_x8)} x9: {hex(new_x9)}")
+            print(f"{hex(oldPc)}\t\t\t{inst_str}")
+            print(f"=======================")
+            
+        # endwhile
 
 
 if __name__ == "__main__":
-    # print("---- InEq Test. ----")
-    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-    # """InEq"""
-    # print("---- InEq Test. ----")
-    # prefix = "/home/arm64/Desktop/EA/data/inEqTests"
-    # # asmFile1 = f"{prefix}/p7.s"
-    # # asmFile2 = f"{prefix}/p7_add1.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # ineq2
-    # asmFile1 = f"{prefix}/p13_add1.s"
-    # asmFile2 = f"{prefix}/p13.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p23_del1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p25_change1.s"
-    # # asmFile2 = f"{prefix}/p25.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
-    # print("---- Eq Test. ----")
-    # """Eq"""
-    # # p21
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/p21_cycle_64_asplos13.s"
-    # asmFile2 = f"{prefix}/p21_cycle_64.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p25
-    # # asmFile1 = f"{prefix}/p25_eor.s"
-    # # asmFile2 = f"{prefix}/p25_modify.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # jmp contained
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/b.s"
-    # # asmFile2 = f"{prefix}/b_res.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # # csel
-    # # asmFile1 = f"{prefix}/csel_b.s"
-    # # asmFile2 = f"{prefix}/csel.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p10
-    # # asmFile1 = f"{prefix}/p10_add1.s"
-    # # asmFile2 = f"{prefix}/p10_eq_64.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p13
-    # # asmFile1 = f"{prefix}/p13_add1.s"
-    # # asmFile2 = f"{prefix}/p13.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # loop
-    # engine.setBound(4)
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/loop.s"
-    # asmFile2 = f"{prefix}/loop.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p23
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/p23 _add1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-
-    print("---- Memory Test. ----")
-    engine.setBound(4)
-
-    # """Mem Test"""
-
-    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
-    # def cb(ctx: TritonContext):
-    #     # res: register value, path constriant
-    #     x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
-    #     x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
-    #     return x0 == DEF_START_ADDRESS + 0x10000
-    # engine.addPreCondCallback(cb)
-    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
-    engine.checkMode = engine.CHECKMODE.PERBYTE
-    # arraySum
-    asmFile1 = f"{prefix}/sumArray.s"
-    asmFile2 = f"{prefix}/sumArray_inEq.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.setBound(6400)
-    # strlen
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
-
-    # print("---- Tmp Test. ----")
-    # """tmp Test"""
-    # prefix = "/home/arm64/Desktop/EA/data/tmpTests"
-    # # arraySum
-    # asmFile1 = f"{prefix}/tmp1.s"
-    # asmFile2 = f"{prefix}/tmp2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
+    engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
+    programPath = "/home/arm64/Desktop/EA/data/tmpTests/t.s"
+    cexPath = "/home/arm64/Desktop/EA/cex.json"
+    engine.cexExecution(programPath, cexPath)
