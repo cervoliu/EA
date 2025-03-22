@@ -10,45 +10,47 @@ import argparse
 parser = argparse.ArgumentParser(description='Experiment settings.')
 
 parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
+parser.add_argument('--globalTimeout', '-gt', type=int, default=60, help='Global timeout in seconds (default: 60)')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
-parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off).')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
 parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
 parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off).')
-parser.add_argument('--pathSuffix', '-p', type=str, default='', help='Suffix to append to the log file')
+parser.add_argument('--logSuffix', '-ls', type=str, default='', help='Suffix to append to the log directory by timestamp.')
+parser.add_argument('--logName', '-n', type=str, help='Name of the log directory')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
+parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
+parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
 
 args = parser.parse_args()
 
-global_timeout = 60 # in seconds
-log_path = "/home/cervol/EA/experiment/"
-base_path = "/home/cervol/EA/data/newlib-clean/"
-# base_path = "/home/cervol/EA/data/newlib-mini/"
+base_path = "/home/cervol/EA"
+save_path = f"{base_path}/{args.save_dir}"
+data_path = f"{base_path}/{args.data_dir}"
+# data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-# include_files = set({"dbm_nextkey"})
-# base_path = "/home/cervol/EA/data/newlib-mini/"
-# base_path = "/home/cervol/EA/data/newlib-mixed/"
-# base_path = "/home/cervol/EA/data/superoptimization/"
-# include_files = set()
 # include_files = set({"a64l"})
 
-if not os.path.exists(log_path):
-    os.makedirs(log_path)
 timestamp = time.strftime("%Y%m%d-%H%M%S")
-saveDir = f"{log_path}/{timestamp}-{args.pathSuffix}"
+if args.logName:
+    saveDir = f"{save_path}/{args.logName}"
+else:
+    saveDir = f"{save_path}/{timestamp}-{args.pathSuffix}"
+
+if not os.path.exists(saveDir):
+    os.makedirs(saveDir)
+
 logger = logging.getLogger(__name__)
 engine: symbolic_engine = None
 
 def resetEngine(func_name):
     global engine
     engine = symbolic_engine(logger_name=func_name,
-                             pathProjection=args.pathProjection,
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,
@@ -61,7 +63,7 @@ def resetEngine(func_name):
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     engine.setSolver("z3")
-    engine.setSolverTimeOut(global_timeout * 1000)
+    engine.setSolverTimeOut(min(args.smtTimeout, args.globalTimeout * 1000))
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.setBound(4)
@@ -77,10 +79,8 @@ def setLogger():
     for handler in logger.handlers:
         handler.setFormatter(formatter)
 
-    logger.info("Global timeout: %d seconds", global_timeout)
-    logger.info("Data: %s", base_path)
-    if args.pathProjection:
-        logger.info("Path projection: enabled") 
+    logger.info("Global timeout: %d seconds", args.globalTimeout)
+    logger.info("Data: %s", data_path)
     if args.trivialCache:
         logger.info("Trivial cache: enabled")
     if args.redundantCache:
@@ -181,7 +181,7 @@ class CheckResultAggregator:
 def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
     """Wrapper to run the equivalence check."""
     try:
-        equivalence, _ = func_timeout(global_timeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
+        equivalence, _ = func_timeout(args.globalTimeout, engine.check2AsmEquivalence, args=(asmFile1, asmFile2))
         runtime = sum(engine.timeTracker.eqCheck_usr) + sum(engine.timeTracker.eqCheck_sys)
         solvertime = sum(engine.timeTracker.solver_usr) + sum(engine.timeTracker.solver_sys)
         solvercalls = engine.timeTracker.solver_calls
@@ -209,19 +209,33 @@ if __name__ == "__main__":
     setLogger()
 
     # Get all immediate subdirectories (function names)
-    func_dirs = [d for d in os.listdir(base_path)]
+    func_dirs = set(os.listdir(data_path))
 
     if include_files:
         func_dirs = include_files
     
+    # Skip existing checked functions
+    func_dirs.difference_update(os.listdir(saveDir))
+
     for func_name in func_dirs:
         logger.info(f"Checking function {func_name}")
         resetEngine(func_name)
 
         files = []
-        func_path = os.path.join(base_path, func_name)
-        # Check each version directory
-        for opt in os.listdir(func_path):
+        func_path = os.path.join(data_path, func_name)
+        options = os.listdir(func_path)
+
+        def opt_cmp(opt: str):
+            if opt.isdigit():
+                return int(opt)
+            if opt.startswith("gcc_o"):
+                return int(opt[-1])
+            if opt.startswith("clang_o"):
+                return 4 + int(opt[-1])
+            raise ValueError(f"Unexpected option: {opt}")
+
+        options = sorted(options, key=opt_cmp)
+        for opt in options:
             ver_path = os.path.join(func_path, opt)
             asm_file = os.path.join(ver_path, f"{func_name}.s")
             if os.path.exists(asm_file):
@@ -230,6 +244,9 @@ if __name__ == "__main__":
         func_res = CheckResultAggregator()
 
         def check(i, j):
+            """Check equivalence between two versions of the same function.
+                returns true if the check normaly completes, false if timeout or error.
+            """
             ver_i= os.path.basename(os.path.dirname(files[i]))
             ver_j = os.path.basename(os.path.dirname(files[j]))
             pair_res = checkEquivalence(files[i], files[j])
@@ -242,21 +259,16 @@ if __name__ == "__main__":
                 logger.error(f"Error when comparing {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.INEQUIV:
                 logger.warning(f"Non-equivalence detected between {ver_i} and {ver_j}")
+            return pair_res.status != CheckStatus.TIMEOUT and pair_res.status != CheckStatus.ERROR
 
         if args.allPairs:
             for i in range(0, len(files)):
                 for j in range(i + 1, len(files)):
                     check(i, j)
         else:
-            # Ensure either "gcc_o0" is the base version (translation validation)
-            # or "0" is the base version (superoptimization)
-            for idx, file in enumerate(files):
-                if os.path.basename(os.path.dirname(file)) == "gcc_o0" or os.path.basename(os.path.dirname(file)) == "0":
-                    files[0], files[idx] = files[idx], files[0]
-                    break
-
             for i in range(1, len(files)):
-                check(0, i)
+                if not check(0, i): # timeout or error
+                    break
         
         engine.symbolicExecution.cache_clear()
         engine.simplifyAstNode.cache_clear()

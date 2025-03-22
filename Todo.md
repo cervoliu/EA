@@ -8,6 +8,16 @@
 - [ ] Constraint Model Recycling
 - [ ] Consistent/Global Cache
 
+
+### Mar 22 TODO:
+- [x] simpLevel 1 跑完，统计 
+- [x] simpLevel 0 跑完，统计
+- [x] simpLevel -1 跑完，统计
+  - if simpLevel -1 is better than or equal to 0: 说明多余优化无用
+  - if simpLevel -1 is worse than 0:
+    - [x] 需要定位关键优化选项: flat
+
+
 -----------------------------------------------------------------
 ### Mar 10 TODO:
 - v0: 无 -rc cache，但有 redundant check
