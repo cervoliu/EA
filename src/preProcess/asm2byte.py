@@ -56,8 +56,12 @@ def asmStr2Byte_cross_complile(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpO
             return byteStr.upper(), entryAddr
         else:
             print(objDumpProcess.stderr.decode())
+            raise Exception(f"Error in objdump: {objDumpProcess.stderr.decode()}")
             sys.exit(-1)
     else:
+        errorStr = cross_compile_process.stderr.decode() if cross_compile_process.stderr else cross_compile_process.stdout.decode()
+        print(errorStr)
+        raise Exception(f"Error in cross compile: {errorStr}")
         if cross_compile_process.stderr:
             print(cross_compile_process.stderr.decode())
         else:
