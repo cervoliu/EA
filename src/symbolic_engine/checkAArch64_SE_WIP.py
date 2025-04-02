@@ -370,7 +370,8 @@ class symbolic_engine:
         for reg in self.ctx.getAllRegisters():
             try:
                 if reg.getName() not in blockNames:
-                    self.ctx.symbolizeRegister(reg, reg.getName())
+                    if reg.getId() == self.ctx.getParentRegister(reg).getId():
+                        self.ctx.symbolizeRegister(reg, reg.getName())
             except TypeError as e:
                 # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
                 pass
