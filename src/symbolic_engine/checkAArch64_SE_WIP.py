@@ -4,7 +4,7 @@ from triton import *
 from transformer import parse_formula_file
 from functools import reduce, cache
 from smtCache import SmtCache
-from unsatCoreCache import UnsatCoreCache
+from setCache import SetCache
 import logging
 import time
 import os
@@ -146,8 +146,8 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
-        self.ruc = UnsatCoreCache()
-        self.unsatCoreCache = UnsatCoreCache()
+        self.ruc = SetCache()
+        self.unsatCoreCache = SetCache()
         self.pathRegCache = SmtCache()
         self.pathMemCache = SmtCache()
         # mem record
@@ -589,7 +589,8 @@ class symbolic_engine:
         if self.useRUC:
             condList = self.splitLandNode(cond)
             signList = list(map(self.simplifyAstNode, condList))
-            if self.ruc.query(signList):
+            has, _ = self.ruc.query_subset(signList)
+            if has:
                 self.logger.info("RUC cache hit.")
                 return False
 
@@ -936,7 +937,8 @@ class symbolic_engine:
             if self.useUnsatCoreCache:
                 constraintList = self.splitLandNode(constraint)
                 signList = list(map(self.simplifyAstNode, constraintList))
-                if self.unsatCoreCache.query(signList):
+                has, _ = self.unsatCoreCache.query_subset(signList)
+                if has:
                     self.logger.info(f"Unsat core cache hit.")
                     return False, None
                 self.logger.info(f"Unsat core cache miss.")
@@ -997,134 +999,60 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
 
-        if self.retRegName != None:
-            self.logger.info("Checking register equivalence.")            
-            if result1 and result2 and self.solveMethod == self.SOLVEMETHOD.MERGE_REG or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
-                self.logger.info("Using merge strategy to check register equivalence.")
-                # try merge
-                def mergeVal(v1, v2):
-                    val1, mem1, pc1 = v1
-                    val2, mem2, pc2 = v2
-                    return  ast.ite(pc1, val1, val2), [], ast.lor([pc1, pc2])
-                # merge everything -> benifit proving, decrease cex finding
-                register1 = [reduce(mergeVal, result1)]
-                register2 = [reduce(mergeVal, result2)]
-            else:
-                register1 = result1
-                register2 = result2
-            # endif
-            # debug_print(f"Result 1: {result1}")
-            # debug_print(f"Result 2: {result2}")
-            for res2 in register2:
-                res2Value, _, pathCond2 = res2
-                if self.usePathProjectionCache:
-                    pathReg2 = ast.lor([ast.lnot(pathCond2), self.dummyReg == res2Value])
-                    sign = self.simplifyAstNode(pathReg2)
-                    if self.checkPathProjection(self.pathRegCache, sign): continue
-                for res1 in register1:
-                    res1Value, _, pathCond1 = res1
-                    if res1Value.equalTo(res2Value):
-                        continue
-                    # (preCond && path1 && path2) && (resV1 != resV2)
-                    # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-                    cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                    if not self.checkRedundant(cond): continue
+        if self.usePathProjectionCache:
+            for reg1, mem1, pc1 in result1:
+                pathReg1 = ast.lor([ast.lnot(pc1), self.dummyReg == reg1])
+                pathReg1 = self.simplifyAstNode(pathReg1)
+                self.pathRegCache.put(pathReg1)
 
-                    res, model = solve([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
+                pathMem1 = ast.lor([ast.lnot(pc1), self.dummyMem == mem1])
+                pathMem1 = self.simplifyAstNode(pathMem1)
+                self.pathMemCache.put(pathMem1)
+
+        for res2 in result2:
+            reg2, mem2, pc2 = res2
+            skipReg, skipMem = False, False
+            if self.usePathProjectionCache:
+                pathReg2 = ast.lor([ast.lnot(pc2), self.dummyReg == reg2])
+                pathReg2 = self.simplifyAstNode(pathReg2)
+                skipReg = self.checkPathProjection(self.pathRegCache, pathReg2)
+
+                pathMem2 = ast.lor([ast.lnot(pc2), self.dummyMem == mem2])
+                pathMem2 = self.simplifyAstNode(pathMem2)
+                skipMem = self.checkPathProjection(self.pathMemCache, pathMem2)
+
+            if skipReg and skipMem: continue
+            for res1 in result1:
+                reg1, mem1, pc1 = res1
+
+                cond = ast.land([pc2, pc1] + self.preCond)
+                if not self.checkRedundant(cond): continue
+
+                if not skipReg:
+                    res, model = solve([pc2, pc1, reg1 != reg2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         return False, model
-                # endfor
-                if self.usePathProjectionCache:
-                    self.pathRegCache.put(sign)
-            # endfor
-        else:
-            self.logger.info("Skip register equivalence check since return register is set to None.")
-        
-        if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            self.logger.info("Checking whole memory equivalence.")
-            for res2 in result2:
-                _, memoryArray2, pathCond2 = res2
-                if self.usePathProjectionCache:
-                    pathMem2 = ast.lor([ast.lnot(pathCond2), self.dummyMem == memoryArray2])
-                    sign = self.simplifyAstNode(pathMem2)
-                    if self.checkPathProjection(self.pathMemCache, sign): continue
-                for res1 in result1:
-                    _, memoryArray1, pathCond1 = res1
-                    # when checkMode is WHOLEMEM, the memoryArray is an AstNode
-                    if memoryArray1.equalTo(memoryArray2):
-                        continue
-                    cond = ast.land([pathCond1, pathCond2] + self.preCond)
-                    if not self.checkRedundant(cond): continue
-                    # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
-                    res, model = solve([pathCond1, pathCond2, memoryArray1 != memoryArray2] + self.preCond)
+                
+                if not skipMem:
+                    res, model = solve([pc2, pc1, mem1 != mem2] + self.preCond)
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         return False, model
-                # endfor
-                if self.usePathProjectionCache:
-                    self.pathMemCache.put(sign)
             # endfor
-        elif self.checkMode == self.CHECKMODE.PERBYTE:
-            raise ValueError(f"[CheckResultEquivalence] Perbyte mode is unsound yet.")
-            self.logger.info("Checking memory equivalence per byte.")
-            for res1 in result1:
-                for res2 in result2:
-                    _, memoryBytes1, pathCond1 = res1
-                    _, memoryBytes2, pathCond2 = res2
-                    # when checkMode is PERBYTE, the memoryBytes is a dict
-                    if memoryBytes1 == memoryBytes2:
-                        continue
-                    pathCrossConstraint = ast.land([pathCond1, pathCond2] + self.preCond)
-                    if not self.checkRedundant(pathCrossConstraint): continue
-                    pathCross, pathCrossModel = solve([pathCond1, pathCond2] + self.preCond)
-                    # First solve a total model
-                    if pathCross:
-                        if self.solveMethod == self.SOLVEMETHOD.MERGE_MEM or self.solveMethod == self.SOLVEMETHOD.MERGE_EVERYTHING:
-                            self.logger.info("Using merge strategy to check byte equivalence.")
-                            bytesConstraint = None
-                            for addr1, byte1 in memoryBytes1.items():
-                                for addr2, byte2 in memoryBytes2.items():
-                                    onebyteConstraint = ast.land([addr1 == addr2, byte1 != byte2])
-                                    bytesConstraint = onebyteConstraint if not bytesConstraint else ast.lor([bytesConstraint, onebyteConstraint])
-                            # endfor
-                            if bytesConstraint is not None:
-                                res, model = solve([pathCond1, pathCond2, bytesConstraint] + self.preCond)
-                                if res:
-                                    self.logger.info("RESULT: Memory Inequivalence.")
-                                    return False, model
-                        else:
-                            # Cross
-                            for addr1, byte1 in memoryBytes1.items():
-                                iscross = False
-                                for addr2, byte2 in memoryBytes2.items():
-                                    canCross, _ = solve([pathCond1, pathCond2, addr1 == addr2] + self.preCond)
-                                    if canCross:
-                                        iscross = True
-                                        res, model = solve([pathCond1, pathCond2, addr1 == addr2, byte1 != byte2] + self.preCond)
-                                        if res:
-                                            self.logger.info("RESULT: Memory Inequivalence.")
-                                            return False, model
-                                # endfor
-                                if not iscross:
-                                    # this means addr1 can not be reached by program2, which is an error
-                                    return False, pathCrossModel
-                            # endfor
-                            # NOTE: need extra cross examination for addr2
-                            # TODO: perbyte is buggy, since there maybe bytes that are out
-                    # endif
-                # endfor
-            # endfor
-        else:
-            self.logger.error(f"Error: Unknown mode {self.checkMode}.")
-            raise ValueError(f"[CheckResultEquivalence] Wrong check mode {self.checkMode}")
-        # endif
+            if self.usePathProjectionCache:
+                self.pathRegCache.put(pathReg2)
+                self.pathMemCache.put(pathMem2)
+        # endfor
         if (IMPROPER_CNT := timeoutCnt + oomCnt + unknownCnt)  > 0:
             self.logger.warning(f"Waring: equal result is unsound due to {IMPROPER_CNT} unexpected tasks.")
         self.logger.info("RESULT: Equal.")   
         return True, None
 
     def check2AsmEquivalence(self, path1, path2, cexPath=None):
+        assert(self.checkMode == self.CHECKMODE.WHOLEMEM)
+        assert(self.retRegName is not None)
+        assert(self.solveMethod == self.SOLVEMETHOD.EMPTY)
         self.clearAllRecord()
         self.timeTracker.clear()
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
@@ -1188,8 +1116,8 @@ if __name__ == "__main__":
 
     prefix = "/home/cervol/EA/data/newlib-clean/__ascii_mbtowc"
 
-    engine.setSolver('bitwuzla')
-    # engine.setSolver('z3')
+    # engine.setSolver('bitwuzla')
+    engine.setSolver('z3')
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
     # engine.disableSimplify()

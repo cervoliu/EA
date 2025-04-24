@@ -23,8 +23,8 @@ class SmtCache:
 
     def get(self, key) -> Tuple[bool, object]:
         """
-        Return a tuple of two elements, the first one is a boolean value
-        indicating whether the key exists in the cache, the second one is the value
+        Return a pair, the first item is a boolean value indicating
+        whether the key exists in the cache, the second item is the value.
         """
         if key in self.cache:
             self.hitcnt += 1
