@@ -23,6 +23,7 @@ parser.add_argument('--logSuffix', '-ls', type=str, default='', help='Suffix to 
 parser.add_argument('--logName', '-n', type=str, help='Name of the log directory')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
+parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
 parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
 parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
 
@@ -34,13 +35,13 @@ data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-# include_files = set({"a64l"})
+include_files = set({"wcscmp"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
     saveDir = f"{save_path}/{args.logName}"
 else:
-    saveDir = f"{save_path}/{timestamp}-{args.pathSuffix}"
+    saveDir = f"{save_path}/{timestamp}-{args.logSuffix}"
 
 if not os.path.exists(saveDir):
     os.makedirs(saveDir)
@@ -56,7 +57,8 @@ def resetEngine(func_name):
                              useUnsatCoreCache=args.unsatCoreCache,
                              useSimplify=not args.disableSimplify,
                              usePathProjectionCache=args.PathProjectionCache,
-                             useRUC=args.RUCCache,)
+                             useRUC=args.RUCCache,
+                             useRPC=args.RPCache)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -92,7 +94,9 @@ def setLogger():
     if args.PathProjectionCache:
         logger.info("Path projection cache: enabled")
     if args.RUCCache:
-        logger.info("Unsat core cache for redundant check(RUC): enabled")
+        logger.info("Unsat core cache for redundant check (RUC): enabled")
+    if args.RPCache:
+        logger.info("Path compatibility cache (RPC): enabled")
     logger.info("Equivalence checking bound: %d", args.bound)
 
 class CheckStatus(Enum):
@@ -283,7 +287,6 @@ if __name__ == "__main__":
         if engine.useUnsatCoreCache:
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreCache.hitcnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreCache.misscnt}")
-            logger.info(f"unsatCore Cache total time: {engine.unsatCoreCache.totalTime}")
         if engine.usePathProjectionCache:
             logger.info(f"pathReg Cache hit cnt: {engine.pathRegCache.hitcnt}")
             logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
@@ -292,7 +295,9 @@ if __name__ == "__main__":
         if engine.useRUC:
             logger.info(f"RUC Cache hit cnt: {engine.ruc.hitcnt}")
             logger.info(f"RUC Cache miss cnt: {engine.ruc.misscnt}")
-            logger.info(f"RUC Cache total time: {engine.ruc.totalTime}")
+        if engine.useRPC:
+            logger.info(f"RPC Cache hit cnt: {engine.rpc.hitcnt}")
+            logger.info(f"RPC Cache miss cnt: {engine.rpc.misscnt}")
         logger.info("")
 
         #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

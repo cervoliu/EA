@@ -133,6 +133,7 @@ class symbolic_engine:
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
+        self.useRPC = args.get('useRPC', False)
         self.useRUC = args.get('useRUC', False)
         self.useSimplify = args.get('useSimplify', True)
         self.usePathProjectionCache = args.get('usePathProjectionCache', False)
@@ -146,6 +147,7 @@ class symbolic_engine:
         self.logger = logging.getLogger(self.identifier)
         self.trivialCache = SmtCache()
         self.redundantCache = SmtCache()
+        self.rpc = SetCache()
         self.ruc = SetCache()
         self.unsatCoreCache = SetCache()
         self.pathRegCache = SmtCache()
@@ -257,6 +259,14 @@ class symbolic_engine:
     def disableRUC(self):
         self.logger.info(f"Disable RUC.")
         self.useRUC = False
+
+    def enableRPC(self):
+        self.logger.info(f"Enable RPC.")
+        self.useRPC = True
+    
+    def disableRPC(self):
+        self.logger.info(f"Disable RPC.")
+        self.useRPC = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -583,7 +593,7 @@ class symbolic_engine:
             sign = self.simplifyAstNode(cond)
             has, sat = self.redundantCache.get(sign)
             if has:
-                self.logger.info(f"Redundant cache hit: {sat}")
+                self.logger.info(f"RC hit: {sat}")
                 return sat
 
         if self.useRUC:
@@ -591,7 +601,7 @@ class symbolic_engine:
             signList = list(map(self.simplifyAstNode, condList))
             has, _ = self.ruc.query_subset(signList)
             if has:
-                self.logger.info("RUC cache hit.")
+                self.logger.info("RUC hit.")
                 return False
 
         before_solve_usage = resource.getrusage(resource.RUSAGE_THREAD)
@@ -606,7 +616,7 @@ class symbolic_engine:
         self.timeTracker.solver_by_triton.append(solvingTime)
 
         if status == SOLVER_STATE.TIMEOUT:
-            raise TimeoutError(f"Timeout {solvingTime}ms for redundant cache checking.")
+            raise TimeoutError(f"Timeout {solvingTime}ms for compatibility checking.")
         elif status == SOLVER_STATE.UNSAT:
             if self.useRUC:
                 coreConstraint = [signList[i] for i in core]
@@ -621,10 +631,10 @@ class symbolic_engine:
     def checkPathProjection(self, cache: SmtCache, pathEffect: int) -> bool:
         hit, _ = cache.get(pathEffect)
         if hit:
-            self.logger.info(f"Path projection cache hit. Skip this path.")
+            self.logger.info(f"PC hit. Skip this path.")
             return True
         else:
-            self.logger.info("Path projection cache miss.")
+            self.logger.info("PC miss.")
             return False
         
     def seed_emulate(self):
@@ -928,10 +938,10 @@ class symbolic_engine:
                 has, model = self.trivialCache.get(sign)
                 if has:
                     sat = False if model is None else True
-                    self.logger.info(f"Trivial cache hit: {sat}")
+                    self.logger.info(f"TC hit: {sat}")
                     return sat, model
                 else:
-                    self.logger.info("Trivial cache miss.")
+                    self.logger.info("TC miss.")
 
             # Unsat Core Cache
             if self.useUnsatCoreCache:
@@ -939,9 +949,9 @@ class symbolic_engine:
                 signList = list(map(self.simplifyAstNode, constraintList))
                 has, _ = self.unsatCoreCache.query_subset(signList)
                 if has:
-                    self.logger.info(f"Unsat core cache hit.")
+                    self.logger.info(f"UC hit.")
                     return False, None
-                self.logger.info(f"Unsat core cache miss.")
+                self.logger.info(f"UC miss.")
 
             nonlocal timeoutCnt, unknownCnt, oomCnt
             # debug_print(f"Solving: {constraint}", logger=self.logger)
@@ -999,8 +1009,9 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
 
-        if self.usePathProjectionCache:
-            for reg1, mem1, pc1 in result1:
+        for index, path1 in enumerate(result1):
+            reg1, mem1, pc1 = path1
+            if self.usePathProjectionCache:
                 pathReg1 = ast.lor([ast.lnot(pc1), self.dummyReg == reg1])
                 pathReg1 = self.simplifyAstNode(pathReg1)
                 self.pathRegCache.put(pathReg1)
@@ -1008,6 +1019,10 @@ class symbolic_engine:
                 pathMem1 = ast.lor([ast.lnot(pc1), self.dummyMem == mem1])
                 pathMem1 = self.simplifyAstNode(pathMem1)
                 self.pathMemCache.put(pathMem1)
+            if self.useRPC:
+                pcList1 = self.splitLandNode(pc1)
+                pcList1 = list(map(self.simplifyAstNode, pcList1))
+                self.rpc.put(pcList1, [index])
 
         for res2 in result2:
             reg2, mem2, pc2 = res2
@@ -1021,12 +1036,25 @@ class symbolic_engine:
                 pathMem2 = self.simplifyAstNode(pathMem2)
                 skipMem = self.checkPathProjection(self.pathMemCache, pathMem2)
 
-            if skipReg and skipMem: continue
-            for res1 in result1:
-                reg1, mem1, pc1 = res1
+                if skipReg and skipMem: continue
+
+            indices = list(range(len(result1)))
+            if self.useRPC:
+                pcList2 = self.splitLandNode(pc2)
+                pcList2 = list(map(self.simplifyAstNode, pcList2))
+                has, idset = self.rpc.query_subset(pcList2)
+                if has:
+                    self.logger.info(f"RPC hit.")
+                    indices = idset
+
+            compatibleID = []
+
+            for index in indices:
+                reg1, mem1, pc1 = result1[index]
 
                 cond = ast.land([pc2, pc1] + self.preCond)
                 if not self.checkRedundant(cond): continue
+                compatibleID.append(index)
 
                 if not skipReg:
                     res, model = solve([pc2, pc1, reg1 != reg2] + self.preCond)
@@ -1043,6 +1071,8 @@ class symbolic_engine:
             if self.usePathProjectionCache:
                 self.pathRegCache.put(pathReg2)
                 self.pathMemCache.put(pathMem2)
+            if self.useRPC and len(compatibleID) < len(indices):
+                self.rpc.put(pcList2, compatibleID)
         # endfor
         if (IMPROPER_CNT := timeoutCnt + oomCnt + unknownCnt)  > 0:
             self.logger.warning(f"Waring: equal result is unsound due to {IMPROPER_CNT} unexpected tasks.")
@@ -1107,6 +1137,10 @@ class symbolic_engine:
             self.logger.info(f"RUC cache size : {self.ruc.size()}")
             self.logger.info(f"RUC cache hit : {self.ruc.hitcnt}")
             self.logger.info(f"RUC cache miss: {self.ruc.misscnt}")
+        if self.useRPC:
+            self.logger.info(f"RPC cache size : {self.rpc.size()}")
+            self.logger.info(f"RPC cache hit : {self.rpc.hitcnt}")
+            self.logger.info(f"RPC cache miss: {self.rpc.misscnt}")
         return result, model
     
 
@@ -1114,7 +1148,7 @@ class symbolic_engine:
 if __name__ == "__main__":
     engine = symbolic_engine()
 
-    prefix = "/home/cervol/EA/data/newlib-clean/__ascii_mbtowc"
+    prefix = "/home/cervol/EA/data/newlib-clean/mbtowc"
 
     # engine.setSolver('bitwuzla')
     engine.setSolver('z3')
@@ -1126,9 +1160,10 @@ if __name__ == "__main__":
     engine.enablePathProjectionCache()
     engine.enableTrivialCache()
     engine.enableRedundantCache()
+    engine.enableRPC()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/__ascii_mbtowc.s"
-    asmFile2 = f"{prefix}/gcc_o1/__ascii_mbtowc.s"
+    asmFile1 = f"{prefix}/gcc_o0/mbtowc.s"
+    asmFile2 = f"{prefix}/gcc_o2/mbtowc.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)
