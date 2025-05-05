@@ -5,6 +5,7 @@ from transformer import parse_formula_file
 from functools import reduce, cache
 from smtCache import SmtCache
 from setCache import SetCache
+from modelCache import ModelCache
 import logging
 import time
 import os
@@ -135,6 +136,7 @@ class symbolic_engine:
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
         self.useRPC = args.get('useRPC', False)
         self.useRUC = args.get('useRUC', False)
+        self.modelReuse = args.get('modelReuse', False)
         self.useSimplify = args.get('useSimplify', True)
         self.usePathProjectionCache = args.get('usePathProjectionCache', False)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
@@ -152,6 +154,8 @@ class symbolic_engine:
         self.unsatCoreCache = SetCache()
         self.pathRegCache = SmtCache()
         self.pathMemCache = SmtCache()
+        self.regModelCache = ModelCache()
+        self.memModelCache = ModelCache()
         # mem record
         self.read_mem = set()
         self.write_mem = set()
@@ -267,6 +271,14 @@ class symbolic_engine:
     def disableRPC(self):
         self.logger.info(f"Disable RPC.")
         self.useRPC = False
+
+    def enableModelReuse(self):
+        self.logger.info(f"Enable model reuse.")
+        self.modelReuse = True
+
+    def disableModelReuse(self):
+        self.logger.info(f"Disable model reuse.")
+        self.modelReuse = False
 
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
@@ -530,7 +542,7 @@ class symbolic_engine:
 
     def symbolize_all_regs(self):
         blockNames = {"wsp"}
-        for reg in self.ctx.getAllRegisters():
+        for reg in sorted(self.ctx.getAllRegisters()):
             try:
                 if reg.getName() not in blockNames:
                     if reg.getId() == self.ctx.getParentRegister(reg).getId():
@@ -907,6 +919,77 @@ class symbolic_engine:
             return res
         return [node]
 
+    def modelToConstraint(self, model: Dict[int, SolverModel], list: bool = False):
+        """
+        Convert the model to constraints. If `list` is True, return a list of constraints.
+        Otherwise, return a single constraint.
+        """
+        constraint = []
+
+        ast = self.ctx.getAstContext()
+
+        # set const array by default mem/stack value
+        defaultMemVal, defaultStackVal = 0, 0
+        REGSIZE = self.ctx.getGprBitSize()
+        for _, assign in model.items():
+            k = assign.getVariable()
+            v = assign.getValue()
+            if k.getAlias().startswith(DEF_MEM_MODEL_PREFIX): # default memory value
+                defaultMemVal = v
+            elif k.getAlias().startswith(DEF_STACK_MODEL_PREFIX): # default stack value
+                defaultStackVal = v
+
+        memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal")
+        if self.stackArray:
+            stackVal = ast.constarray(REGSIZE, defaultStackVal, "stackVal")
+
+        for id, assign in model.items():
+            # print(f"id: {id}, assign: {assign}")
+            k = assign.getVariable()
+            v = assign.getValue()
+            # print(f"k: {k}, v: {v}")
+            # print(f"alias: {k.getAlias()}, name: {k.getName()}, type: {k.getType()}")
+
+            if k.getType() == SYMBOLIC.REGISTER_VARIABLE:
+                regName = k.getAlias()
+                # print(f"reg: {regName}")
+                regVar = self.ctx.getSymbolicVariable(regName)
+                regAst = ast.variable(regVar)
+                regVal = ast.bv(v, k.getBitSize())
+                # regAst = self.ctx.getSymbolicExpression(id).getAst()
+                # print(f"regAst: {regAst}, regVal: {regVal}")
+                constraint.append(ast.equal(regAst, regVal))
+            elif k.getType() == SYMBOLIC.MEMORY_VARIABLE:
+                if k.getAlias().startswith(MEM_MODEL_PREFIX): # memory
+                    addr = k.getOrigin()
+                    width = k.getBitSize()
+                    # print(f"addr: {addr}, width: {width}")
+                    memVal = ast.store(memVal, addr, ast.bv(v, width))
+                elif k.getAlias().startswith(STACK_MODEL_PREFIX): # stack
+                    addr = int(k.getAlias().replace(STACK_MODEL_PREFIX, "0x"), base=16) # k.getOrigin() not work for stack
+                    width = k.getBitSize()
+                    # print(f"addr: {addr}, width: {width}")
+                    stackVal = ast.store(stackVal, addr, ast.bv(v, width))
+
+        
+        # the id of the original memory variable is 0.
+        memAst = self.ctx.getSymbolicExpression(0).getAst()
+        constraint.append(ast.equal(memAst, memVal))
+
+        if self.stackArray:
+            # the id of the original stack variable is 1.
+            stackAst = self.ctx.getSymbolicExpression(1).getAst()
+            constraint.append(ast.equal(stackAst, stackVal))
+
+        return constraint if list else ast.land(constraint)
+    
+    def satisfy(self, model: Dict[int, SolverModel], F: AstNode):
+        """
+        Checks if the model satisfies the formula F.
+        """
+        m = self.modelToConstraint(model)
+        return self.ctx.isSat(self.ctx.getAstContext().land([m, F]))
+
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
         if not result1:
@@ -1052,20 +1135,36 @@ class symbolic_engine:
             for index in indices:
                 reg1, mem1, pc1 = result1[index]
 
-                cond = ast.land([pc2, pc1] + self.preCond)
-                if not self.checkRedundant(cond): continue
+                pathCond = ast.land([pc2, pc1])
+                if not self.checkRedundant(pathCond): continue
                 compatibleID.append(index)
 
                 if not skipReg:
-                    res, model = solve([pc2, pc1, reg1 != reg2] + self.preCond)
+                    if self.modelReuse:
+                        for mod in self.regModelCache.get(index):
+                            if self.satisfy(mod, ast.land([pc2, reg1 != reg2])):
+                                self.logger.info(f"Model reuse hit. Path Index: {index}.")
+                                self.logger.info(f"RESULT: Register Equivalence.")
+                                return False, mod
+                    res, model = solve([pc2, pc1, reg1 != reg2])
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
+                        if self.modelReuse:
+                            self.regModelCache.add(index, model)
                         return False, model
                 
                 if not skipMem:
-                    res, model = solve([pc2, pc1, mem1 != mem2] + self.preCond)
+                    if self.modelReuse:
+                        for mod in self.memModelCache.get(index):
+                            if self.satisfy(mod, ast.land([pc2, mem1 != mem2])):
+                                self.logger.info(f"Model reuse hit. Path Index: {index}.")
+                                self.logger.info(f"RESULT: Memory Equivalence.")
+                                return False, mod
+                    res, model = solve([pc2, pc1, mem1 != mem2])
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
+                        if self.modelReuse:
+                            self.memModelCache.add(index, model)
                         return False, model
             # endfor
             if self.usePathProjectionCache:
@@ -1147,13 +1246,14 @@ class symbolic_engine:
 
 if __name__ == "__main__":
     engine = symbolic_engine()
-
-    prefix = "/home/cervol/EA/data/newlib-clean/mbtowc"
+    func = "mbtowc"
+    prefix = f"/home/cervol/EA/data/newlib-clean/{func}"
 
     # engine.setSolver('bitwuzla')
     engine.setSolver('z3')
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
+    engine.enableModelReuse()
     # engine.disableSimplify()
     # engine.enableUnsatCoreCache()
     engine.enableRUC()
@@ -1163,7 +1263,7 @@ if __name__ == "__main__":
     engine.enableRPC()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
-    asmFile1 = f"{prefix}/gcc_o0/mbtowc.s"
-    asmFile2 = f"{prefix}/gcc_o2/mbtowc.s"
+    asmFile1 = f"{prefix}/gcc_o0/{func}.s"
+    asmFile2 = f"{prefix}/gcc_o2/{func}.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)

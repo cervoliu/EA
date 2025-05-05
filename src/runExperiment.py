@@ -26,6 +26,7 @@ parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsa
 parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
 parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
 parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
+parser.add_argument('--modelReuse', '-mr', action='store_true', help='Reuse inequivalence model. (default off)')
 
 args = parser.parse_args()
 
@@ -35,7 +36,7 @@ data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-include_files = set({"wcscmp"})
+# include_files = set({"mbtowc"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
@@ -58,7 +59,8 @@ def resetEngine(func_name):
                              useSimplify=not args.disableSimplify,
                              usePathProjectionCache=args.PathProjectionCache,
                              useRUC=args.RUCCache,
-                             useRPC=args.RPCache)
+                             useRPC=args.RPCache,
+                             modelReuse=args.modelReuse,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -97,6 +99,8 @@ def setLogger():
         logger.info("Unsat core cache for redundant check (RUC): enabled")
     if args.RPCache:
         logger.info("Path compatibility cache (RPC): enabled")
+    if args.modelReuse:
+        logger.info("Model reuse: enabled")
     logger.info("Equivalence checking bound: %d", args.bound)
 
 class CheckStatus(Enum):
@@ -299,5 +303,3 @@ if __name__ == "__main__":
             logger.info(f"RPC Cache hit cnt: {engine.rpc.hitcnt}")
             logger.info(f"RPC Cache miss cnt: {engine.rpc.misscnt}")
         logger.info("")
-
-        #TODO: 添加选项，支持单次check开优化选项 但是全部的engine都不同步（为了观察优化是在单次check中还是在regression都有效果）

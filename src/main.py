@@ -24,6 +24,7 @@ parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globa
 parser.add_argument('--pathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off).')
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
 parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
+parser.add_argument('--modelReuse', '-mr', action='store_true', help='Enable model reuse. (default off).')
 
 if __name__ == "__main__":
     args = parser.parse_args()
@@ -41,7 +42,9 @@ if __name__ == "__main__":
                              useSimplify=not args.disableSimplify,
                              usePathProjectionCache=args.pathProjectionCache,
                              useRUC=args.RUCCache,
-                             useRPC=args.RPCache)
+                             useRPC=args.RPCache,
+                             modelReuse=args.modelReuse,
+                             )
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:
