@@ -5,6 +5,8 @@ class ModelCache:
     def __init__(self):
         self.cache = {}
         self.cnt = 0
+        self.hitcnt = 0
+        self.misscnt = 0
 
     def get(self, k: int) -> List:
         return self.cache.get(k, list())

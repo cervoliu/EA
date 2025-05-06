@@ -292,14 +292,23 @@ if __name__ == "__main__":
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreCache.hitcnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreCache.misscnt}")
         if engine.usePathProjectionCache:
-            logger.info(f"pathReg Cache hit cnt: {engine.pathRegCache.hitcnt}")
-            logger.info(f"pathReg Cache miss cnt: {engine.pathRegCache.misscnt}")
-            logger.info(f"pathMem Cache hit cnt: {engine.pathMemCache.hitcnt}")
-            logger.info(f"pathMem Cache miss cnt: {engine.pathMemCache.misscnt}")
+            logger.info(f"eq pathReg Cache hit cnt: {engine.eqPathRegCache.hitcnt}")
+            logger.info(f"eq pathReg Cache miss cnt: {engine.eqPathRegCache.misscnt}")
+            logger.info(f"eq pathMem Cache hit cnt: {engine.eqPathMemCache.hitcnt}")
+            logger.info(f"eq pathMem Cache miss cnt: {engine.eqPathMemCache.misscnt}")
+            logger.info(f"ineq pathReg Cache hit cnt: {engine.ineqPathRegCache.hitcnt}")
+            logger.info(f"ineq pathReg Cache miss cnt: {engine.ineqPathRegCache.misscnt}")
+            logger.info(f"ineq pathMem Cache hit cnt: {engine.ineqPathMemCache.hitcnt}")
+            logger.info(f"ineq pathMem Cache miss cnt: {engine.ineqPathMemCache.misscnt}")
         if engine.useRUC:
             logger.info(f"RUC Cache hit cnt: {engine.ruc.hitcnt}")
             logger.info(f"RUC Cache miss cnt: {engine.ruc.misscnt}")
         if engine.useRPC:
             logger.info(f"RPC Cache hit cnt: {engine.rpc.hitcnt}")
             logger.info(f"RPC Cache miss cnt: {engine.rpc.misscnt}")
+        if engine.modelReuse:
+            logger.info(f"reg Model Cache hit cnt: {engine.regModelCache.hitcnt}")
+            logger.info(f"reg Model Cache miss cnt: {engine.regModelCache.misscnt}")
+            logger.info(f"mem Model Cache hit cnt: {engine.memModelCache.hitcnt}")
+            logger.info(f"mem Model Cache miss cnt: {engine.memModelCache.misscnt}")
         logger.info("")

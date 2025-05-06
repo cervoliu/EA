@@ -1142,7 +1142,9 @@ class symbolic_engine:
                             if self.satisfy(mod, ast.land([pc2, reg1 != reg2])):
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Register Equivalence.")
+                                self.regModelCache.hitcnt += 1
                                 return False, mod
+                        self.regModelCache.misscnt += 1
                     res, model = solve([pc2, pc1, reg1 != reg2])
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
@@ -1158,7 +1160,9 @@ class symbolic_engine:
                             if self.satisfy(mod, ast.land([pc2, mem1 != mem2])):
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Memory Equivalence.")
+                                self.memModelCache.hitcnt += 1
                                 return False, mod
+                        self.memModelCache.misscnt += 1
                     res, model = solve([pc2, pc1, mem1 != mem2])
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
@@ -1247,6 +1251,13 @@ class symbolic_engine:
             self.logger.info(f"RPC cache size : {self.rpc.size()}")
             self.logger.info(f"RPC cache hit : {self.rpc.hitcnt}")
             self.logger.info(f"RPC cache miss: {self.rpc.misscnt}")
+        if self.modelReuse:
+            self.logger.info(f"Model reuse cache size : {self.regModelCache.size()}")
+            self.logger.info(f"Model reuse cache hit : {self.regModelCache.hitcnt}")
+            self.logger.info(f"Model reuse cache miss: {self.regModelCache.misscnt}")
+            self.logger.info(f"Model reuse cache size : {self.memModelCache.size()}")
+            self.logger.info(f"Model reuse cache hit : {self.memModelCache.hitcnt}")
+            self.logger.info(f"Model reuse cache miss: {self.memModelCache.misscnt}")
         return result, model
     
 
