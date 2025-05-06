@@ -5,6 +5,7 @@ from transformer import parse_formula_file
 from functools import reduce, cache
 from smtCache import SmtCache
 from setCache import SetCache
+from pathCache import PathCache
 from modelCache import ModelCache
 import logging
 import time
@@ -152,8 +153,10 @@ class symbolic_engine:
         self.rpc = SetCache()
         self.ruc = SetCache()
         self.unsatCoreCache = SetCache()
-        self.pathRegCache = SmtCache()
-        self.pathMemCache = SmtCache()
+        self.eqPathRegCache = PathCache()
+        self.eqPathMemCache = PathCache()
+        self.ineqPathRegCache = PathCache()
+        self.ineqPathMemCache = PathCache()
         self.regModelCache = ModelCache()
         self.memModelCache = ModelCache()
         # mem record
@@ -584,7 +587,6 @@ class symbolic_engine:
     @cache
     def simplifyAstNode(self, ast: AstNode) -> int:
         if not self.useSimplify: return ast.getHash()
-        start_time = time.perf_counter()
         debug_print(f"Before simplifying ast: {ast}")
         start_usage = resource.getrusage(resource.RUSAGE_THREAD)
         res = self.ctx.EA_simplify(ast)
@@ -610,7 +612,7 @@ class symbolic_engine:
 
         if self.useRUC:
             condList = self.splitLandNode(cond)
-            signList = list(map(self.simplifyAstNode, condList))
+            signList = set(map(self.simplifyAstNode, condList))
             has, _ = self.ruc.query_subset(signList)
             if has:
                 self.logger.info("RUC hit.")
@@ -640,13 +642,20 @@ class symbolic_engine:
 
         return sat
         
-    def checkPathProjection(self, cache: SmtCache, pathEffect: int) -> bool:
-        hit, _ = cache.get(pathEffect)
-        if hit:
-            self.logger.info(f"PC hit. Skip this path.")
+    def checkEqPath(self, cache: PathCache, p, e) -> bool:
+        if cache.query_subset(p, e):
+            self.logger.info(f"Eq Path hit. Skip this path.")
             return True
         else:
-            self.logger.info("PC miss.")
+            self.logger.info("Eq Path miss.")
+            return False
+        
+    def checkInEqPath(self, cache: PathCache, p, e) -> bool:
+        if cache.query_superset(p, e):
+            self.logger.info(f"InEq Path hit. Program Inequivalent!")
+            return True
+        else:
+            self.logger.info("InEq Path Miss.")
             return False
         
     def seed_emulate(self):
@@ -1007,10 +1016,6 @@ class symbolic_engine:
         unknownCnt = 0
         oomCnt = 0
 
-        REGITSIZE = self.ctx.getGprBitSize()
-        self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
-        self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
-
         def solve(constraintList) -> Tuple[bool, dict]:
             constraint = ast.land(constraintList)
             # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
@@ -1094,82 +1099,78 @@ class symbolic_engine:
 
         for index, path1 in enumerate(result1):
             reg1, mem1, pc1 = path1
+            pcList1 = set(map(self.simplifyAstNode, self.splitLandNode(pc1)))
+            reg1hash, mem1hash = self.simplifyAstNode(reg1), self.simplifyAstNode(mem1)
             if self.usePathProjectionCache:
-                pathReg1 = ast.lor([ast.lnot(pc1), self.dummyReg == reg1])
-                pathReg1 = self.simplifyAstNode(pathReg1)
-                self.pathRegCache.put(pathReg1)
-
-                pathMem1 = ast.lor([ast.lnot(pc1), self.dummyMem == mem1])
-                pathMem1 = self.simplifyAstNode(pathMem1)
-                self.pathMemCache.put(pathMem1)
+                self.eqPathRegCache.put(pcList1, reg1hash)
+                self.eqPathMemCache.put(pcList1, mem1hash)
             if self.useRPC:
-                pcList1 = self.splitLandNode(pc1)
-                pcList1 = list(map(self.simplifyAstNode, pcList1))
                 self.rpc.put(pcList1, [index])
 
         for res2 in result2:
             reg2, mem2, pc2 = res2
+            pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
+            reg2hash, mem2hash = self.simplifyAstNode(reg2), self.simplifyAstNode(mem2)
             skipReg, skipMem = False, False
             if self.usePathProjectionCache:
-                pathReg2 = ast.lor([ast.lnot(pc2), self.dummyReg == reg2])
-                pathReg2 = self.simplifyAstNode(pathReg2)
-                skipReg = self.checkPathProjection(self.pathRegCache, pathReg2)
-
-                pathMem2 = ast.lor([ast.lnot(pc2), self.dummyMem == mem2])
-                pathMem2 = self.simplifyAstNode(pathMem2)
-                skipMem = self.checkPathProjection(self.pathMemCache, pathMem2)
-
+                if self.checkInEqPath(self.ineqPathRegCache, pcList2, reg2hash) or \
+                    self.checkInEqPath(self.ineqPathMemCache, pcList2, mem2hash):
+                    return False, None
+                
+                skipReg = self.checkEqPath(self.eqPathRegCache, pcList2, reg2hash)
+                skipMem = self.checkEqPath(self.eqPathMemCache, pcList2, mem2hash)
                 if skipReg and skipMem: continue
 
             indices = list(range(len(result1)))
             if self.useRPC:
-                pcList2 = self.splitLandNode(pc2)
-                pcList2 = list(map(self.simplifyAstNode, pcList2))
                 has, idset = self.rpc.query_subset(pcList2)
                 if has:
                     self.logger.info(f"RPC hit.")
                     indices = idset
 
             compatibleID = []
-
-            for index in indices:
-                reg1, mem1, pc1 = result1[index]
+            for id in indices:
+                reg1, mem1, pc1 = result1[id]
 
                 pathCond = ast.land([pc2, pc1])
                 if not self.checkRedundant(pathCond): continue
-                compatibleID.append(index)
+                compatibleID.append(id)
 
                 if not skipReg:
                     if self.modelReuse:
-                        for mod in self.regModelCache.get(index):
+                        for mod in self.regModelCache.get(id):
                             if self.satisfy(mod, ast.land([pc2, reg1 != reg2])):
-                                self.logger.info(f"Model reuse hit. Path Index: {index}.")
+                                self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Register Equivalence.")
                                 return False, mod
                     res, model = solve([pc2, pc1, reg1 != reg2])
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         if self.modelReuse:
-                            self.regModelCache.add(index, model)
+                            self.regModelCache.add(id, model)
+                        if self.usePathProjectionCache:
+                            self.ineqPathRegCache.put(pcList2, reg2hash)
                         return False, model
                 
                 if not skipMem:
                     if self.modelReuse:
-                        for mod in self.memModelCache.get(index):
+                        for mod in self.memModelCache.get(id):
                             if self.satisfy(mod, ast.land([pc2, mem1 != mem2])):
-                                self.logger.info(f"Model reuse hit. Path Index: {index}.")
+                                self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Memory Equivalence.")
                                 return False, mod
                     res, model = solve([pc2, pc1, mem1 != mem2])
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         if self.modelReuse:
-                            self.memModelCache.add(index, model)
+                            self.memModelCache.add(id, model)
+                        if self.usePathProjectionCache:
+                            self.ineqPathMemCache.put(pcList2, mem2hash)
                         return False, model
             # endfor
             if self.usePathProjectionCache:
-                self.pathRegCache.put(pathReg2)
-                self.pathMemCache.put(pathMem2)
+                self.eqPathRegCache.put(pcList2, reg2hash)
+                self.eqPathMemCache.put(pcList2, mem2hash)
             if self.useRPC and len(compatibleID) < len(indices):
                 self.rpc.put(pcList2, compatibleID)
         # endfor
@@ -1226,12 +1227,18 @@ class symbolic_engine:
             self.logger.info(f"Unsat core cache hit : {self.unsatCoreCache.hitcnt}")
             self.logger.info(f"Unsat core cache miss: {self.unsatCoreCache.misscnt}")
         if self.usePathProjectionCache:
-            self.logger.info(f"PathReg cache size : {self.pathRegCache.size()}")
-            self.logger.info(f"PathReg cache hit : {self.pathRegCache.hitcnt}")
-            self.logger.info(f"PathReg cache miss: {self.pathRegCache.misscnt}")
-            self.logger.info(f"PathMem cache size : {self.pathMemCache.size()}")
-            self.logger.info(f"PathMem cache hit : {self.pathMemCache.hitcnt}")
-            self.logger.info(f"PathMem cache miss: {self.pathMemCache.misscnt}")
+            self.logger.info(f"Eq Path Reg cache size : {self.eqPathRegCache.size()}")
+            self.logger.info(f"Eq Path Reg cache hit : {self.eqPathRegCache.hitcnt}")
+            self.logger.info(f"Eq Path Reg cache miss: {self.eqPathRegCache.misscnt}")
+            self.logger.info(f"Eq Path Mem cache size : {self.eqPathMemCache.size()}")
+            self.logger.info(f"Eq Path Mem cache hit : {self.eqPathMemCache.hitcnt}")
+            self.logger.info(f"Eq Path Mem cache miss: {self.eqPathMemCache.misscnt}")
+            self.logger.info(f"InEq Path Reg cache size : {self.ineqPathRegCache.size()}")
+            self.logger.info(f"InEq Path Reg cache hit : {self.ineqPathRegCache.hitcnt}")
+            self.logger.info(f"InEq Path Reg cache miss: {self.ineqPathRegCache.misscnt}")
+            self.logger.info(f"InEq Path Mem cache size : {self.ineqPathMemCache.size()}")
+            self.logger.info(f"InEq Path Mem cache hit : {self.ineqPathMemCache.hitcnt}")
+            self.logger.info(f"InEq Path Mem cache miss: {self.ineqPathMemCache.misscnt}")
         if self.useRUC:
             self.logger.info(f"RUC cache size : {self.ruc.size()}")
             self.logger.info(f"RUC cache hit : {self.ruc.hitcnt}")
