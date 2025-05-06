@@ -1,5 +1,5 @@
 from triton import *
-import time
+from typing import Set
 
 class TrieNode:
     def __init__(self):
@@ -10,7 +10,7 @@ class Trie:
     def __init__(self):
         self.root = TrieNode()
 
-    def insert(self, s, value):
+    def insert(self, s: Set, value):
         node = self.root
         for x in sorted(s):
             if x not in node.children:
@@ -18,15 +18,43 @@ class Trie:
             node = node.children[x]
         node.val = value
 
-    def query_subset(self, q, node=None):
+    def query_subset(self, q: Set, node=None):
         if node is None:
             node = self.root
         if node.val is not None:
             # If the node has a value, it means we found a subset
             return node.val
-        for x in q:
-            if x in node.children:
-                val = self.query_subset(q, node.children[x])
+        for x in node.children:
+            if x not in q: continue
+            val = self.query_subset(q - {x}, node.children[x])
+            if val is not None:
+                return val
+        return None
+    
+    def query_superset(self, q: Set, node=None, depth=0):
+        if node is None:
+            node = self.root
+            q = sorted(q)
+
+        if depth == len(q):
+            # If we've matched all elements in q, we found a superset
+            if node.val is not None:
+                return node.val
+            # Even if current node is not a leaf, its descendants might be supersets
+            for x in node.children:
+                val = self.query_superset(q, node.children[x], depth)
+                if val is not None:
+                    return val
+            raise RuntimeError("Should not reach here.")
+        
+        for x in node.children:
+            if x > q[depth]: break
+            elif x == q[depth]:
+                val = self.query_superset(q, node.children[x], depth + 1)
+                if val is not None:
+                    return val
+            else:
+                val = self.query_superset(q, node.children[x], depth)
                 if val is not None:
                     return val
         return None
@@ -63,6 +91,21 @@ class SetCache:
         else:
             self.misscnt += 1
             return False, None
-    
+        
+    def query_superset(self, key):
+        """
+        Return a pair, the first item is a boolean indicating
+        whether the cache hits, the second item is the value.
+        The cache hits if there is any key in the cache
+        that is a superset of the querying key.
+        """
+        val = self.trie.query_superset(key)
+        if val is not None:
+            self.hitcnt += 1
+            return True, val
+        else:
+            self.misscnt += 1
+            return False, None
+        
     def size(self) -> int:
         return self.cnt
