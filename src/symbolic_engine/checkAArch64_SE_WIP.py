@@ -284,6 +284,14 @@ class symbolic_engine:
         self.logger.info(f"Disable model reuse.")
         self.modelReuse = False
 
+    def enableModelGeneralize(self):
+        self.logger.info(f"Enable model generalize.")
+        self.modelGeneralize = True
+
+    def disableModelGeneralize(self):
+        self.logger.info(f"Disable model generalize.")
+        self.modelGeneralize = False
+
     def setSolverTimeOut(self, timeout: int):
         self.solverTimeout = timeout
     
@@ -605,17 +613,22 @@ class symbolic_engine:
         Note: `cond` is usually a path condition.
         """
         if self.useRedundantCache:
-            sign = self.simplifyAstNode(cond)
-            has, sat = self.redundantCache.get(sign)
-            if has:
+            hash = self.simplifyAstNode(cond)
+            hit, sat = self.redundantCache.get(hash)
+            if hit:
                 self.logger.info(f"RC hit: {sat}")
                 return sat
 
         if self.useRUC:
             condList = self.splitLandNode(cond)
-            signList = set(map(self.simplifyAstNode, condList))
-            has, _ = self.ruc.query_subset(signList)
-            if has:
+            simplified_hashes = {}
+            for node in condList:
+                simplified_hash = self.simplifyAstNode(node)
+                simplified_hashes.setdefault(simplified_hash, node)
+            condList = list(simplified_hashes.values())
+            hashList = list(simplified_hashes.keys())
+            hit, _ = self.ruc.query_subset(hashList)
+            if hit:
                 self.logger.info("RUC hit.")
                 return False
 
@@ -634,12 +647,12 @@ class symbolic_engine:
             raise TimeoutError(f"Timeout {solvingTime}ms for compatibility checking.")
         elif status == SOLVER_STATE.UNSAT:
             if self.useRUC:
-                coreConstraint = [signList[i] for i in core]
-                self.ruc.put(coreConstraint)
+                coreHash = [hashList[i] for i in core]
+                self.ruc.put(coreHash)
         
         sat = True if status == SOLVER_STATE.SAT else False
         if self.useRedundantCache:
-            self.redundantCache.put(sign, sat)
+            self.redundantCache.put(hash, sat)
 
         return sat
         
@@ -949,9 +962,9 @@ class symbolic_engine:
             elif k.getAlias().startswith(DEF_STACK_MODEL_PREFIX): # default stack value
                 defaultStackVal = v
 
-        memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal")
+        memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal" + str(defaultMemVal))
         if self.stackArray:
-            stackVal = ast.constarray(REGSIZE, defaultStackVal, "stackVal")
+            stackVal = ast.constarray(REGSIZE, defaultStackVal, "stackVal" + str(defaultStackVal))
 
         for id, assign in model.items():
             # print(f"id: {id}, assign: {assign}")
@@ -1032,9 +1045,9 @@ class symbolic_engine:
             # Trivial Cache
             # Note: When using cache, the counters only count the first time solving the constraint.
             if self.useTrivialCache:
-                sign = self.simplifyAstNode(constraint)
-                has, model = self.trivialCache.get(sign)
-                if has:
+                hash = self.simplifyAstNode(constraint)
+                hit, model = self.trivialCache.get(hash)
+                if hit:
                     sat = False if model is None else True
                     self.logger.info(f"TC hit: {sat}")
                     return sat, model
@@ -1044,9 +1057,15 @@ class symbolic_engine:
             # Unsat Core Cache
             if self.useUnsatCoreCache:
                 constraintList = self.splitLandNode(constraint)
-                signList = list(map(self.simplifyAstNode, constraintList))
-                has, _ = self.unsatCoreCache.query_subset(signList)
-                if has:
+                simplified_hashes = {}
+                for node in constraintList:
+                    simplified_hash = self.simplifyAstNode(node)
+                    simplified_hashes.setdefault(simplified_hash, node)
+                constraintList = list(simplified_hashes.values())
+                hashList = list(simplified_hashes.keys())
+
+                hit, _ = self.unsatCoreCache.query_subset(hashList)
+                if hit:
                     self.logger.info(f"UC hit.")
                     return False, None
                 self.logger.info(f"UC miss.")
@@ -1093,15 +1112,15 @@ class symbolic_engine:
                 oomCnt += 1
             elif status == SOLVER_STATE.UNSAT:
                 if self.useUnsatCoreCache:
-                    coreConstraint = [signList[i] for i in core]
-                    self.unsatCoreCache.put(coreConstraint)
+                    coreHash = [hashList[i] for i in core]
+                    self.unsatCoreCache.put(coreHash)
             else:
                 self.logger.error(f"Unknown solver status: {status}. Aborting...")
                 sys.exit(status)
             # endif
 
             if self.useTrivialCache:
-                self.trivialCache.put(sign, returnModel)
+                self.trivialCache.put(hash, returnModel)
             return flag, returnModel
 
         self.logger.info(f"Path count of the first program: {len(result1)}")
@@ -1133,8 +1152,8 @@ class symbolic_engine:
 
             indices = list(range(len(result1)))
             if self.useRPC:
-                has, idset = self.rpc.query_subset(pcList2)
-                if has:
+                hit, idset = self.rpc.query_subset(pcList2)
+                if hit:
                     self.logger.info(f"RPC hit.")
                     indices = idset
 
@@ -1280,7 +1299,7 @@ class symbolic_engine:
 
 if __name__ == "__main__":
     engine = symbolic_engine()
-    func = "mbtowc"
+    func = "dbm_fetch"
     prefix = f"/home/cervol/EA/data/newlib-clean/{func}"
 
     # engine.setSolver('bitwuzla')
@@ -1288,16 +1307,17 @@ if __name__ == "__main__":
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
     engine.enableModelReuse()
+    engine.enableModelGeneralize()
     # engine.disableSimplify()
     # engine.enableUnsatCoreCache()
-    engine.enableRUC()
-    engine.enablePathProjectionCache()
-    engine.enableTrivialCache()
-    engine.enableRedundantCache()
-    engine.enableRPC()
+    # engine.enableRUC()
+    # engine.enablePathProjectionCache()
+    # engine.enableTrivialCache()
+    # engine.enableRedundantCache()
+    # engine.enableRPC()
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
     asmFile1 = f"{prefix}/gcc_o0/{func}.s"
-    asmFile2 = f"{prefix}/gcc_o2/{func}.s"
+    asmFile2 = f"{prefix}/clang_o0/{func}.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)

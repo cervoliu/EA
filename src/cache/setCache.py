@@ -26,35 +26,35 @@ class Trie:
             return node.val
         for x in node.children:
             if x not in q: continue
-            val = self.query_subset(q - {x}, node.children[x])
+            val = self.query_subset(q, node.children[x])
             if val is not None:
                 return val
         return None
     
-    def query_superset(self, q: Set, node=None, depth=0):
+    def query_superset(self, q: Set, node=None, i=0):
         if node is None:
             node = self.root
             q = sorted(q)
 
-        if depth == len(q):
+        if i == len(q):
             # If we've matched all elements in q, we found a superset
             if node.val is not None:
                 return node.val
             # Even if current node is not a leaf, its descendants might be supersets
             for x in node.children:
-                val = self.query_superset(q, node.children[x], depth)
+                val = self.query_superset(q, node.children[x], i)
                 if val is not None:
                     return val
             raise RuntimeError("Should not reach here.")
         
         for x in node.children:
-            if x > q[depth]: break
-            elif x == q[depth]:
-                val = self.query_superset(q, node.children[x], depth + 1)
+            if x > q[i]: break
+            elif x == q[i]:
+                val = self.query_superset(q, node.children[x], i + 1)
                 if val is not None:
                     return val
             else:
-                val = self.query_superset(q, node.children[x], depth)
+                val = self.query_superset(q, node.children[x], i)
                 if val is not None:
                     return val
         return None
