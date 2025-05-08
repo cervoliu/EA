@@ -953,17 +953,25 @@ class symbolic_engine:
 
         # set const array by default mem/stack value
         defaultMemVal, defaultStackVal = 0, 0
+        memFlag, stackFlag = False, False
         REGSIZE = self.ctx.getGprBitSize()
         for _, assign in model.items():
             k = assign.getVariable()
             v = assign.getValue()
             if k.getAlias().startswith(DEF_MEM_MODEL_PREFIX): # default memory value
                 defaultMemVal = v
+                memFlag = True
             elif k.getAlias().startswith(DEF_STACK_MODEL_PREFIX): # default stack value
                 defaultStackVal = v
+                stackFlag = True
+            elif k.getAlias().startswith(MEM_MODEL_PREFIX): # memory
+                memFlag = True
+            elif k.getAlias().startswith(STACK_MODEL_PREFIX): # stack
+                stackFlag = True
 
-        memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal" + str(defaultMemVal))
-        if self.stackArray:
+        if memFlag:
+            memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal" + str(defaultMemVal))
+        if self.stackArray and stackFlag:
             stackVal = ast.constarray(REGSIZE, defaultStackVal, "stackVal" + str(defaultStackVal))
 
         for id, assign in model.items():
@@ -994,17 +1002,21 @@ class symbolic_engine:
                     # print(f"addr: {addr}, width: {width}")
                     stackVal = ast.store(stackVal, addr, ast.bv(v, width))
 
-        
-        # the id of the original memory variable is 0.
-        memAst = self.ctx.getSymbolicExpression(0).getAst()
-        constraint.append(ast.equal(memAst, memVal))
+        if memFlag:
+            # the id of the original memory variable is 0.
+            memAst = self.ctx.getSymbolicExpression(0).getAst()
+            constraint.append(ast.equal(memAst, memVal))
 
-        if self.stackArray:
+        if self.stackArray and stackFlag:
             # the id of the original stack variable is 1.
             stackAst = self.ctx.getSymbolicExpression(1).getAst()
             constraint.append(ast.equal(stackAst, stackVal))
 
-        return constraint if list else ast.land(constraint)
+        if list: return constraint
+        if len(constraint) == 1:
+            return constraint[0]
+        else:
+            return ast.land(constraint)
     
     def weakerModel(self, mc: AstNode, F: AstNode) -> AstNode:
         """
@@ -1020,7 +1032,12 @@ class symbolic_engine:
         elif status == SOLVER_STATE.UNSAT:
             mcList = self.splitLandNode(mc)
             newList = [mcList[i] for i in core if i < len(mcList)]
-            return self.ctx.getAstContext().land(newList)
+            if len(newList) == 0: # F itself is valid, we don't need a model
+                return None
+            elif len(newList) == 1:
+                return newList[0]
+            else:
+                return self.ctx.getAstContext().land(newList)
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
@@ -1177,7 +1194,7 @@ class symbolic_engine:
                     res, model = solve([pc2, pc1, reg1 != reg2])
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
-                        if self.modelReuse:
+                        if self.modelReuse and model != {}:
                             modelConstraint = self.modelToConstraint(model)
                             if self.modelGeneralize:
                                 modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, reg1 != reg2]))
@@ -1198,7 +1215,7 @@ class symbolic_engine:
                     res, model = solve([pc2, pc1, mem1 != mem2])
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
-                        if self.modelReuse:
+                        if self.modelReuse and model != {}:
                             modelConstraint = self.modelToConstraint(model)
                             if self.modelGeneralize:
                                 modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, mem1 != mem2]))
@@ -1299,7 +1316,7 @@ class symbolic_engine:
 
 if __name__ == "__main__":
     engine = symbolic_engine()
-    func = "dbm_fetch"
+    func = "nanf"
     prefix = f"/home/cervol/EA/data/newlib-clean/{func}"
 
     # engine.setSolver('bitwuzla')
@@ -1318,6 +1335,6 @@ if __name__ == "__main__":
     engine.checkMode = engine.CHECKMODE.WHOLEMEM
 
     asmFile1 = f"{prefix}/gcc_o0/{func}.s"
-    asmFile2 = f"{prefix}/clang_o0/{func}.s"
+    asmFile2 = f"{prefix}/gcc_o1/{func}.s"
 
     engine.check2AsmEquivalence(asmFile1, asmFile2)

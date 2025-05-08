@@ -12,6 +12,8 @@ class ModelCache:
         return self.cache.get(k, list())
     
     def add(self, k: int, model):
+        if model == None:
+            return
         pool = self.get(k)
         pool.append(model)
         self.cache[k] = pool
