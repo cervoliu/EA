@@ -27,6 +27,7 @@ parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path 
 parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
 parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
 parser.add_argument('--modelReuse', '-mr', action='store_true', help='Reuse inequivalence model. (default off)')
+parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enable model generalization. (default off)')
 
 args = parser.parse_args()
 
@@ -36,7 +37,7 @@ data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-# include_files = set({"mbtowc"})
+# include_files = set({"tfind"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
@@ -60,7 +61,8 @@ def resetEngine(func_name):
                              usePathProjectionCache=args.PathProjectionCache,
                              useRUC=args.RUCCache,
                              useRPC=args.RPCache,
-                             modelReuse=args.modelReuse,)
+                             modelReuse=args.modelReuse,
+                             modelGeneralize=args.modelGeneralize,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"

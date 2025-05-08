@@ -25,6 +25,7 @@ parser.add_argument('--pathProjectionCache', '-pc', action='store_true', help='E
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
 parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
 parser.add_argument('--modelReuse', '-mr', action='store_true', help='Enable model reuse. (default off).')
+parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enable model generalization. (default off).')
 
 if __name__ == "__main__":
     args = parser.parse_args()
@@ -44,6 +45,7 @@ if __name__ == "__main__":
                              useRUC=args.RUCCache,
                              useRPC=args.RPCache,
                              modelReuse=args.modelReuse,
+                             modelGeneralize=args.modelGeneralize
                              )
     if args.stackArray:
         engine.enableStackArray()

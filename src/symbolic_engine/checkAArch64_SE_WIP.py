@@ -138,6 +138,7 @@ class symbolic_engine:
         self.useRPC = args.get('useRPC', False)
         self.useRUC = args.get('useRUC', False)
         self.modelReuse = args.get('modelReuse', False)
+        self.modelGeneralize = args.get('modelGeneralize', False)
         self.useSimplify = args.get('useSimplify', True)
         self.usePathProjectionCache = args.get('usePathProjectionCache', False)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
@@ -992,12 +993,21 @@ class symbolic_engine:
 
         return constraint if list else ast.land(constraint)
     
-    def satisfy(self, model: Dict[int, SolverModel], F: AstNode):
+    def weakerModel(self, mc: AstNode, F: AstNode) -> AstNode:
         """
-        Checks if the model satisfies the formula F.
+        Try to find a weaker model constraint for the formula `F`.
         """
-        m = self.modelToConstraint(model)
-        return self.ctx.isSat(self.ctx.getAstContext().land([m, F]))
+        mcList = self.splitLandNode(mc)
+        cond = mcList + [self.ctx.getAstContext().lnot(F)]
+        core, status, solvingTime = self.ctx.getUnsatCore(cond, status=True, timeout=self.solverTimeout)
+        if status == SOLVER_STATE.TIMEOUT:
+            raise TimeoutError(f"Timeout {solvingTime}ms for weaker model generation.")
+        elif status == SOLVER_STATE.SAT:
+            raise RuntimeError(f"Input model is not a model of input formula.")
+        elif status == SOLVER_STATE.UNSAT:
+            mcList = self.splitLandNode(mc)
+            newList = [mcList[i] for i in core if i < len(mcList)]
+            return self.ctx.getAstContext().land(newList)
 
     def checkResultEquivalence(self, result1, result2):
         """Check equivalence of two execution result."""
@@ -1138,36 +1148,42 @@ class symbolic_engine:
 
                 if not skipReg:
                     if self.modelReuse:
-                        for mod in self.regModelCache.get(id):
-                            if self.satisfy(mod, ast.land([pc2, reg1 != reg2])):
+                        for mc in self.regModelCache.get(id):
+                            if self.ctx.isSat(ast.land([mc, pc2, reg1 != reg2])):
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Register Equivalence.")
                                 self.regModelCache.hitcnt += 1
-                                return False, mod
+                                return False, mc
                         self.regModelCache.misscnt += 1
                     res, model = solve([pc2, pc1, reg1 != reg2])
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         if self.modelReuse:
-                            self.regModelCache.add(id, model)
+                            modelConstraint = self.modelToConstraint(model)
+                            if self.modelGeneralize:
+                                modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, reg1 != reg2]))
+                            self.regModelCache.add(id, modelConstraint)
                         if self.usePathProjectionCache:
                             self.ineqPathRegCache.put(pcList2, reg2hash)
                         return False, model
                 
                 if not skipMem:
                     if self.modelReuse:
-                        for mod in self.memModelCache.get(id):
-                            if self.satisfy(mod, ast.land([pc2, mem1 != mem2])):
+                        for mc in self.memModelCache.get(id):
+                            if self.ctx.isSat(ast.land([mc, pc2, mem1 != mem2])):
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Memory Equivalence.")
                                 self.memModelCache.hitcnt += 1
-                                return False, mod
+                                return False, mc
                         self.memModelCache.misscnt += 1
                     res, model = solve([pc2, pc1, mem1 != mem2])
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         if self.modelReuse:
-                            self.memModelCache.add(id, model)
+                            modelConstraint = self.modelToConstraint(model)
+                            if self.modelGeneralize:
+                                modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, mem1 != mem2]))
+                            self.memModelCache.add(id, modelConstraint)
                         if self.usePathProjectionCache:
                             self.ineqPathMemCache.put(pcList2, mem2hash)
                         return False, model
