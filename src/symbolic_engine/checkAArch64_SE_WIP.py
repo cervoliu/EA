@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Set, Tuple, Dict
+from typing import Set, Tuple, Dict, List
 from triton import *
 from transformer import parse_formula_file
 from functools import reduce, cache
@@ -554,9 +554,10 @@ class symbolic_engine:
 
     def symbolize_all_regs(self):
         blockNames = {"wsp"}
-        for reg in sorted(self.ctx.getAllRegisters()):
+        registers: List[Register] = sorted(self.ctx.getAllRegisters())
+        for reg in registers:
             try:
-                if reg.getName() not in blockNames:
+                if reg.getName() not in blockNames and reg.isMutable():
                     if reg.getId() == self.ctx.getParentRegister(reg).getId():
                         self.ctx.symbolizeRegister(reg, reg.getName())
             except TypeError as e:
@@ -1056,6 +1057,10 @@ class symbolic_engine:
         unknownCnt = 0
         oomCnt = 0
 
+        REGITSIZE = self.ctx.getGprBitSize()
+        self.dummyReg = ast.variable(self.ctx.newSymbolicVariable(REGITSIZE, "dummyReg"))
+        self.dummyMem = ast.array(REGITSIZE, 0, "dummyMem")
+
         def solve(constraintList) -> Tuple[bool, dict]:
             constraint = ast.land(constraintList)
             # print("\nSMT:\n" + f"{self.ctx.liftToSMT(self.ctx.newSymbolicExpression(constraint))}" + "\n")
@@ -1143,22 +1148,23 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
 
-        for index, path1 in enumerate(result1):
-            reg1, mem1, pc1 = path1
-            pcList1 = set(map(self.simplifyAstNode, self.splitLandNode(pc1)))
-            reg1hash, mem1hash = self.simplifyAstNode(reg1), self.simplifyAstNode(mem1)
-            if self.usePathProjectionCache:
-                self.eqPathRegCache.put(pcList1, reg1hash)
-                self.eqPathMemCache.put(pcList1, mem1hash)
-            if self.useRPC:
-                self.rpc.put(pcList1, [index])
+        if self.usePathProjectionCache or self.useRPC:
+            for index, path1 in enumerate(result1):
+                reg1, mem1, pc1 = path1
+                pcList1 = set(map(self.simplifyAstNode, self.splitLandNode(pc1)))
+                if self.usePathProjectionCache:
+                    self.eqPathRegCache.put(pcList1, self.simplifyAstNode(self.dummyReg == reg1))
+                    self.eqPathMemCache.put(pcList1, self.simplifyAstNode(self.dummyMem == mem1))
+                if self.useRPC:
+                    self.rpc.put(pcList1, [index])
 
         for res2 in result2:
             reg2, mem2, pc2 = res2
-            pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
-            reg2hash, mem2hash = self.simplifyAstNode(reg2), self.simplifyAstNode(mem2)
+            if self.usePathProjectionCache or self.useRPC:
+                pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
             skipReg, skipMem = False, False
             if self.usePathProjectionCache:
+                reg2hash, mem2hash = self.simplifyAstNode(self.dummyReg == reg2), self.simplifyAstNode(self.dummyMem == mem2)
                 if self.checkInEqPath(self.ineqPathRegCache, pcList2, reg2hash) or \
                     self.checkInEqPath(self.ineqPathMemCache, pcList2, mem2hash):
                     return False, None
@@ -1304,12 +1310,12 @@ class symbolic_engine:
             self.logger.info(f"RPC cache hit : {self.rpc.hitcnt}")
             self.logger.info(f"RPC cache miss: {self.rpc.misscnt}")
         if self.modelReuse:
-            self.logger.info(f"Model reuse cache size : {self.regModelCache.size()}")
-            self.logger.info(f"Model reuse cache hit : {self.regModelCache.hitcnt}")
-            self.logger.info(f"Model reuse cache miss: {self.regModelCache.misscnt}")
-            self.logger.info(f"Model reuse cache size : {self.memModelCache.size()}")
-            self.logger.info(f"Model reuse cache hit : {self.memModelCache.hitcnt}")
-            self.logger.info(f"Model reuse cache miss: {self.memModelCache.misscnt}")
+            self.logger.info(f"Reg Model reuse cache size : {self.regModelCache.size()}")
+            self.logger.info(f"Reg Model reuse cache hit : {self.regModelCache.hitcnt}")
+            self.logger.info(f"Reg Model reuse cache miss: {self.regModelCache.misscnt}")
+            self.logger.info(f"Mem Model reuse cache size : {self.memModelCache.size()}")
+            self.logger.info(f"Mem Model reuse cache hit : {self.memModelCache.hitcnt}")
+            self.logger.info(f"Mem Model reuse cache miss: {self.memModelCache.misscnt}")
         return result, model
     
 
