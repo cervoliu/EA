@@ -1191,7 +1191,8 @@ class symbolic_engine:
                 if not skipReg:
                     if self.modelReuse:
                         for mc in self.regModelCache.get(id):
-                            if self.ctx.isSat(ast.land([mc, pc2, reg1 != reg2])):
+                            res, model = solve([mc, pc2, reg1 != reg2])
+                            if res:
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Register Equivalence.")
                                 self.regModelCache.hitcnt += 1
@@ -1212,7 +1213,8 @@ class symbolic_engine:
                 if not skipMem:
                     if self.modelReuse:
                         for mc in self.memModelCache.get(id):
-                            if self.ctx.isSat(ast.land([mc, pc2, mem1 != mem2])):
+                            res, model = solve([mc, pc2, mem1 != mem2])
+                            if res:
                                 self.logger.info(f"Model reuse hit. Path id: {id}.")
                                 self.logger.info(f"RESULT: Memory Equivalence.")
                                 self.memModelCache.hitcnt += 1
