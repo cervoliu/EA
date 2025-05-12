@@ -69,7 +69,10 @@ def resetEngine(func_name):
     engine.logger.setLevel(logging.DEBUG)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     engine.setSolver("z3")
-    engine.setSolverTimeOut(min(args.smtTimeout, args.globalTimeout * 1000))
+    if args.smtTimeout > 0:
+        engine.setSolverTimeOut(min(args.smtTimeout, args.globalTimeout * 1000))
+    else:
+        engine.setSolverTimeOut(args.globalTimeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.setBound(4)
