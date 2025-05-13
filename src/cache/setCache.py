@@ -48,7 +48,7 @@ class Trie:
             raise RuntimeError("Should not reach here.")
         
         for x in node.children:
-            if x > q[i]: break
+            if x > q[i]: continue
             elif x == q[i]:
                 val = self.query_superset(q, node.children[x], i + 1)
                 if val is not None:
