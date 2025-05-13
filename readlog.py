@@ -24,12 +24,22 @@ class LogEntry:
     redundant_cache_miss_cnt: int = 0
     unsat_core_cache_hit_cnt: int = 0
     unsat_core_cache_miss_cnt: int = 0
-    pathReg_cache_hit_cnt: int = 0
-    pathReg_cache_miss_cnt: int = 0
-    pathMem_cache_hit_cnt: int = 0
-    pathMem_cache_miss_cnt: int = 0
+    eq_pathReg_cache_hit_cnt: int = 0
+    eq_pathReg_cache_miss_cnt: int = 0
+    eq_pathMem_cache_hit_cnt: int = 0
+    eq_pathMem_cache_miss_cnt: int = 0
+    ineq_pathReg_cache_hit_cnt: int = 0
+    ineq_pathReg_cache_miss_cnt: int = 0
+    ineq_pathMem_cache_hit_cnt: int = 0
+    ineq_pathMem_cache_miss_cnt: int = 0
     ruc_hit_cnt: int = 0
     ruc_miss_cnt: int = 0
+    rpc_hit_cnt: int = 0
+    rpc_miss_cnt: int = 0
+    reg_model_reuse_cache_hit_cnt: int = 0
+    reg_model_reuse_cache_miss_cnt: int = 0
+    mem_model_reuse_cache_hit_cnt: int = 0
+    mem_model_reuse_cache_miss_cnt: int = 0
     Non_equivalence_pairs: set = field(default_factory=set)
     Timeout_pairs: set = field(default_factory=set)
     Error_pairs: set = field(default_factory=set)
@@ -54,14 +64,24 @@ def parse_log_file(file_dir: str) -> list[LogEntry]:
         "trivial_cache_miss_cnt": (r"Trivial cache miss: (\d+)", int),
         "redundant_cache_hit_cnt": (r"Redundant cache hit : (\d+)", int),
         "redundant_cache_miss_cnt": (r"Redundant cache miss: (\d+)", int),
-        "pathReg_cache_hit_cnt": (r"PathReg cache hit : (\d+)", int),
-        "pathReg_cache_miss_cnt": (r"PathReg cache miss: (\d+)", int),
-        "pathMem_cache_hit_cnt": (r"PathMem cache hit : (\d+)", int),
-        "pathMem_cache_miss_cnt": (r"PathMem cache miss: (\d+)", int),
+        "eq_pathReg_cache_hit_cnt": (r"\bEq\b Path Reg cache hit : (\d+)", int),
+        "eq_pathReg_cache_miss_cnt": (r"\bEq\b Path Reg cache miss: (\d+)", int),
+        "eq_pathMem_cache_hit_cnt": (r"\bEq\b Path Mem cache hit : (\d+)", int),
+        "eq_pathMem_cache_miss_cnt": (r"\bEq\b Path Mem cache miss: (\d+)", int),
+        "ineq_pathReg_cache_hit_cnt": (r"\bInEq\b Path Reg cache hit : (\d+)", int),
+        "ineq_pathReg_cache_miss_cnt": (r"\bInEq\b Path Reg cache miss: (\d+)", int),
+        "ineq_pathMem_cache_hit_cnt": (r"\bInEq\b Path Mem cache hit : (\d+)", int),
+        "ineq_pathMem_cache_miss_cnt": (r"\bInEq\b Path Mem cache miss: (\d+)", int),
         "unsat_core_cache_hit_cnt": (r"Unsat core cache hit : (\d+)", int),
         "unsat_core_cache_miss_cnt": (r"Unsat core cache miss: (\d+)", int),
         "ruc_hit_cnt": (r"RUC cache hit : (\d+)", int),
-        "ruc_miss_cnt": (r"RUC cache miss: (\d+)", int)
+        "ruc_miss_cnt": (r"RUC cache miss: (\d+)", int),
+        "rpc_hit_cnt": (r"RPC cache hit : (\d+)", int),
+        "rpc_miss_cnt": (r"RPC cache miss: (\d+)", int),
+        "reg_model_reuse_cache_hit_cnt": (r"Reg Model reuse cache hit : (\d+)", int),
+        "reg_model_reuse_cache_miss_cnt": (r"Reg Model reuse cache miss: (\d+)", int),
+        "mem_model_reuse_cache_hit_cnt": (r"Mem Model reuse cache hit : (\d+)", int),
+        "mem_model_reuse_cache_miss_cnt": (r"Mem Model reuse cache miss: (\d+)", int)
     }
     inequiv_pattern = re.compile(r"Comparing (.+) and (.+)\nResult: status=INEQUIV")
     timeout_pattern = re.compile(r"Comparing (.+) and (.+)\nResult: TIMEOUT: .+")
@@ -194,40 +214,6 @@ def check_consistency(res1: list[LogEntry], res2: list[LogEntry]) -> bool:
                 return False
     return True
 
-def get_cache_hit_rate(log_entries: list[LogEntry], cache_name: str):
-    for item in log_entries:
-        hit_rate = dict()
-        if "tc" in cache_name and item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt > 0:
-            hit_rate["tc"] = item.trivial_cache_hit_cnt / (item.trivial_cache_hit_cnt + item.trivial_cache_miss_cnt)
-        else:
-            hit_rate["tc"] = -1
-    
-        if "rc" in cache_name and item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt > 0:
-            hit_rate["rc"] = item.redundant_cache_hit_cnt / (item.redundant_cache_hit_cnt + item.redundant_cache_miss_cnt)
-        else:
-            hit_rate["rc"] = -1
-    
-        if "pc" in cache_name:
-            if item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt > 0:
-                hit_rate["pc_reg"] = item.pathReg_cache_hit_cnt / (item.pathReg_cache_hit_cnt + item.pathReg_cache_miss_cnt)
-            else:
-                hit_rate["pc_reg"] = -1
-            if item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt > 0:
-                hit_rate["pc_mem"] = item.pathMem_cache_hit_cnt / (item.pathMem_cache_hit_cnt + item.pathMem_cache_miss_cnt)
-            else:
-                hit_rate["pc_mem"] = -1
-        
-        if "uc" in cache_name and item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt > 0:
-            hit_rate["uc"] = item.unsat_core_cache_hit_cnt / (item.unsat_core_cache_hit_cnt + item.unsat_core_cache_miss_cnt)
-        else:
-            hit_rate["uc"] = -1
-        
-        if "ruc" in cache_name and item.ruc_hit_cnt + item.ruc_miss_cnt > 0:
-            hit_rate["ruc"] = item.ruc_hit_cnt / (item.ruc_hit_cnt + item.ruc_miss_cnt)
-        else:
-            hit_rate["ruc"] = -1
-        item.cache_hit_rate = hit_rate
-
 def path_pair_cache_hit_rate(x: LogEntry):
     if x.counts.get('ERROR', 0) > 0:
         return "ERROR"
@@ -239,24 +225,46 @@ def path_pair_cache_hit_rate(x: LogEntry):
         return -1
     return hit / (hit + miss)
 
-def path_cache_hit_rate(x: LogEntry):
+def eq_path_cache_hit_rate(x: LogEntry):
     if x.counts.get('ERROR', 0) > 0:
         return "ERROR"
     if x.counts.get('TIMEOUT', 0) > 0:
         return "TIMEOUT"
-    hit = x.pathMem_cache_hit_cnt + x.pathReg_cache_hit_cnt
-    miss = x.pathMem_cache_miss_cnt + x.pathReg_cache_miss_cnt
+    hit = x.eq_pathReg_cache_hit_cnt + x.eq_pathMem_cache_hit_cnt
+    miss = x.eq_pathReg_cache_miss_cnt + x.eq_pathMem_cache_miss_cnt
     if hit + miss == 0:
         return -1
     return hit / (hit + miss)
 
-def unsat_core_cache_hit_rate(x: LogEntry):
+def ineq_path_cache_hit_rate(x: LogEntry):
+    if x.counts.get('ERROR', 0) > 0:
+        return "ERROR"
+    if x.counts.get('TIMEOUT', 0) > 0:
+        return "TIMEOUT"
+    hit = x.ineq_pathReg_cache_hit_cnt + x.ineq_pathMem_cache_hit_cnt
+    miss = x.ineq_pathReg_cache_miss_cnt + x.ineq_pathMem_cache_miss_cnt
+    if hit + miss == 0:
+        return -1
+    return hit / (hit + miss)
+
+def ruc_hit_rate(x: LogEntry):
     if x.counts.get('ERROR', 0) > 0:
         return "ERROR"
     if x.counts.get('TIMEOUT', 0) > 0:
         return "TIMEOUT"
     hit = x.ruc_hit_cnt
     miss = x.ruc_miss_cnt
+    if hit + miss == 0:
+        return -1
+    return hit / (hit + miss)
+
+def rpc_hit_rate(x: LogEntry):
+    if x.counts.get('ERROR', 0) > 0:
+        return "ERROR"
+    if x.counts.get('TIMEOUT', 0) > 0:
+        return "TIMEOUT"
+    hit = x.rpc_hit_cnt
+    miss = x.rpc_miss_cnt
     if hit + miss == 0:
         return -1
     return hit / (hit + miss)
