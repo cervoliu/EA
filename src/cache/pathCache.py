@@ -7,13 +7,15 @@ class PathCache():
         self.misscnt = 0
         self.effect = {}
 
-    def put(self, p, e):
+    def put(self, p, e) -> bool:
         c = self.effect.get(e)
         if c is None:
             c = SetCache()
             self.effect[e] = c
-        c.put(p)
-        self.cnt += 1
+        if c.put(p):
+            self.cnt += 1
+            return True
+        return False
 
     def query_subset(self, p, e) -> bool:
         c = self.effect.get(e)

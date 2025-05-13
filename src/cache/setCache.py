@@ -10,13 +10,18 @@ class Trie:
     def __init__(self):
         self.root = TrieNode()
 
-    def insert(self, s: Set, value):
+    def insert(self, s: Set, value) -> bool:
         node = self.root
         for x in sorted(s):
             if x not in node.children:
                 node.children[x] = TrieNode()
             node = node.children[x]
+        if node.val != None:
+            if node.val != value:
+                raise RuntimeError("Inconsistent values for the same key.")
+            return False
         node.val = value
+        return True
 
     def query_subset(self, q: Set, node=None):
         if node is None:
@@ -61,7 +66,6 @@ class Trie:
 
 class SetCache:
     def __init__(self):
-        self.cache = {}
         self.cnt = 0
         self.hitcnt = 0
         self.misscnt = 0
@@ -69,13 +73,16 @@ class SetCache:
 
         self.totalTime = 0
 
-    def put(self, key, value=True):
+    def put(self, key, value=True) -> bool:
         """
         Put a (key, value) pair to the cache.
         While the key must be a set (of constraints), the value can be anything.
+        Return True if the key is inserted successfully, False if the key already exists.
         """
-        self.trie.insert(key, value)
-        self.cnt += 1
+        if self.trie.insert(key, value):
+            self.cnt += 1
+            return True
+        return False
 
     def query_subset(self, key):
         """
