@@ -174,6 +174,7 @@ class symbolic_engine:
         self.setSolveMethod(args.get('solveMethod', 'empty'))
 
         self.timeTracker = self.TimeTracker()
+        self.firstRun = True
 
     def setPreCondFile(self, path: str):
         self.logger.info(f"Set precondition file path to {path}.")
@@ -1148,7 +1149,8 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
 
-        if self.usePathProjectionCache or self.useRPC:
+        if self.firstRun and (self.usePathProjectionCache or self.useRPC):
+            self.firstRun = False
             for index, path1 in enumerate(result1):
                 reg1, mem1, pc1 = path1
                 pcList1 = set(map(self.simplifyAstNode, self.splitLandNode(pc1)))
