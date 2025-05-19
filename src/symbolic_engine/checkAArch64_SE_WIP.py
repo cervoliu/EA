@@ -1160,6 +1160,15 @@ class symbolic_engine:
                 if self.useRPC:
                     self.rpc.put(pcList1, [index])
 
+        if self.usePathProjectionCache:
+            for res2 in result2:
+                reg2, mem2, pc2 = res2
+                pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
+                reg2hash, mem2hash = self.simplifyAstNode(self.dummyReg == reg2), self.simplifyAstNode(self.dummyMem == mem2)
+                if self.checkInEqPath(self.ineqPathRegCache, pcList2, reg2hash) or \
+                    self.checkInEqPath(self.ineqPathMemCache, pcList2, mem2hash):
+                    return False, None
+
         for res2 in result2:
             reg2, mem2, pc2 = res2
             if self.usePathProjectionCache or self.useRPC:
@@ -1167,10 +1176,6 @@ class symbolic_engine:
             skipReg, skipMem = False, False
             if self.usePathProjectionCache:
                 reg2hash, mem2hash = self.simplifyAstNode(self.dummyReg == reg2), self.simplifyAstNode(self.dummyMem == mem2)
-                if self.checkInEqPath(self.ineqPathRegCache, pcList2, reg2hash) or \
-                    self.checkInEqPath(self.ineqPathMemCache, pcList2, mem2hash):
-                    return False, None
-                
                 skipReg = self.checkEqPath(self.eqPathRegCache, pcList2, reg2hash)
                 skipMem = self.checkEqPath(self.eqPathMemCache, pcList2, mem2hash)
                 if skipReg and skipMem: continue
