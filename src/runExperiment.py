@@ -284,7 +284,7 @@ if __name__ == "__main__":
                     break
         
         engine.symbolicExecution.cache_clear()
-        engine.simplifyAstNode.cache_clear()
+        engine.simp.cache_clear()
         engine.logger.info(func_res)
         logger.info(func_res)
         if engine.useTrivialCache:

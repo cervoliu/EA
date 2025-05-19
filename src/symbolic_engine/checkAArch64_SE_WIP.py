@@ -595,19 +595,31 @@ class symbolic_engine:
         if not self.preCond and self.preCondFile:
             self.setPreCondByFile()
 
+    class WrapperAstNode:
+        def __init__(self, node: AstNode):
+            self.node = node
+        def __hash__(self):
+            return self.node.getHash()
+        def __eq__(self, other):
+            return isinstance(other, self.__class__) and self.node.equalTo(other.node)
+        def __getattr__(self, attr):
+            return getattr(self.node, attr)
+
     @cache
-    def simplifyAstNode(self, ast: AstNode) -> int:
-        if not self.useSimplify: return ast.getHash()
+    def simp(self, ast: WrapperAstNode) -> int:
         debug_print(f"Before simplifying ast: {ast}")
         start_usage = resource.getrusage(resource.RUSAGE_THREAD)
-        res = self.ctx.EA_simplify(ast)
+        res = self.ctx.EA_simplify(ast.node)
         end_usage = resource.getrusage(resource.RUSAGE_THREAD)
         debug_print(f"After simplifying ast: {res}")
- 
         self.timeTracker.simp_usr.append(end_usage.ru_utime - start_usage.ru_utime)
         self.timeTracker.simp_sys.append(end_usage.ru_stime - start_usage.ru_stime)
         self.timeTracker.simp_calls += 1
         return res
+
+    def simplifyAstNode(self, ast: AstNode) -> int:
+        if not self.useSimplify: return ast.getHash()
+        return self.simp(self.WrapperAstNode(ast))
     
     def checkRedundant(self, cond: AstNode) -> bool:
         """ Using redundant cache to check whether `cond` is SAT.
