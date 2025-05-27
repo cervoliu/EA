@@ -131,7 +131,6 @@ class symbolic_engine:
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
         self.directByte = args.get('directByte', False)
-        self.pathProjection = args.get('pathProjection', False)
         self.useTrivialCache = args.get('useTrivialCache', False)
         self.useRedundantCache = args.get('useRedundantCache', False)
         self.useUnsatCoreCache = args.get('useUnsatCoreCache', False)
@@ -140,7 +139,8 @@ class symbolic_engine:
         self.modelReuse = args.get('modelReuse', False)
         self.modelGeneralize = args.get('modelGeneralize', False)
         self.useSimplify = args.get('useSimplify', True)
-        self.usePathProjectionCache = args.get('usePathProjectionCache', False)
+        self.useEPC = args.get('useEPC', False)
+        self.useIPC = args.get('useIPC', False)
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.verbose = args.get('verbose', False)
         self.startAddr = args.get('text', DEF_TEXT_ADDR)
@@ -213,14 +213,6 @@ class symbolic_engine:
         self.logger.info(f"Disable stack array mode.")
         self.stackArray = False
 
-    def enablePathProjection(self):
-        self.logger.info(f"Enable path projection.")
-        self.pathProjection = True
-
-    def disablePathProjection(self):
-        self.logger.info(f"Disable path projection.")
-        self.pathProjection = False
-
     def enableTrivialCache(self):
         self.logger.info(f"Enable trivial cache.")
         self.useTrivialCache = True
@@ -253,13 +245,21 @@ class symbolic_engine:
         self.logger.info(f"Globally disable simplify.")
         self.useSimplify = False
 
-    def enablePathProjectionCache(self):
-        self.logger.info(f"Enable path projection cache.")
-        self.usePathProjectionCache = True
+    def enableEPC(self):
+        self.logger.info(f"Enable equivalent path cache.")
+        self.useEPC = True
 
-    def disablePathProjectionCache(self):
-        self.logger.info(f"Disable path projection cache.")
-        self.usePathProjectionCache = False
+    def disableEPC(self):
+        self.logger.info(f"Disable equivalent path cache.")
+        self.useEPC = False
+
+    def enableIPC(self):
+        self.logger.info(f"Enable inequivalent path cache.")
+        self.useIPC = True
+
+    def disableIPC(self):
+        self.logger.info(f"Disable inequivalent path cache.")
+        self.useIPC = False
 
     def enableRUC(self):
         self.logger.info(f"Enable RUC.")
@@ -1161,18 +1161,18 @@ class symbolic_engine:
         self.logger.info(f"Path count of the first program: {len(result1)}")
         self.logger.info(f"Path count of the second program: {len(result2)}")
 
-        if self.firstRun and (self.usePathProjectionCache or self.useRPC):
+        if self.firstRun and (self.useEPC or self.useRPC):
             self.firstRun = False
             for index, path1 in enumerate(result1):
                 reg1, mem1, pc1 = path1
                 pcList1 = set(map(self.simplifyAstNode, self.splitLandNode(pc1)))
-                if self.usePathProjectionCache:
+                if self.useEPC:
                     self.eqPathRegCache.put(pcList1, self.simplifyAstNode(self.dummyReg == reg1))
                     self.eqPathMemCache.put(pcList1, self.simplifyAstNode(self.dummyMem == mem1))
                 if self.useRPC:
                     self.rpc.put(pcList1, [index])
 
-        if self.usePathProjectionCache:
+        if self.useIPC:
             for res2 in result2:
                 reg2, mem2, pc2 = res2
                 pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
@@ -1183,10 +1183,10 @@ class symbolic_engine:
 
         for res2 in result2:
             reg2, mem2, pc2 = res2
-            if self.usePathProjectionCache or self.useRPC:
+            if self.useEPC or self.useRPC:
                 pcList2 = set(map(self.simplifyAstNode, self.splitLandNode(pc2)))
             skipReg, skipMem = False, False
-            if self.usePathProjectionCache:
+            if self.useEPC:
                 reg2hash, mem2hash = self.simplifyAstNode(self.dummyReg == reg2), self.simplifyAstNode(self.dummyMem == mem2)
                 skipReg = self.checkEqPath(self.eqPathRegCache, pcList2, reg2hash)
                 skipMem = self.checkEqPath(self.eqPathMemCache, pcList2, mem2hash)
@@ -1225,7 +1225,7 @@ class symbolic_engine:
                             if self.modelGeneralize:
                                 modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, reg1 != reg2]))
                             self.regModelCache.add(id, modelConstraint)
-                        if self.usePathProjectionCache:
+                        if self.useIPC:
                             self.ineqPathRegCache.put(pcList2, reg2hash)
                         return False, model
                 
@@ -1247,11 +1247,11 @@ class symbolic_engine:
                             if self.modelGeneralize:
                                 modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, mem1 != mem2]))
                             self.memModelCache.add(id, modelConstraint)
-                        if self.usePathProjectionCache:
+                        if self.useIPC:
                             self.ineqPathMemCache.put(pcList2, mem2hash)
                         return False, model
             # endfor
-            if self.usePathProjectionCache:
+            if self.useEPC:
                 self.eqPathRegCache.put(pcList2, reg2hash)
                 self.eqPathMemCache.put(pcList2, mem2hash)
             if self.useRPC and len(compatibleID) < len(indices):
@@ -1309,13 +1309,14 @@ class symbolic_engine:
             self.logger.info(f"Unsat core cache size : {self.unsatCoreCache.size()}")
             self.logger.info(f"Unsat core cache hit : {self.unsatCoreCache.hitcnt}")
             self.logger.info(f"Unsat core cache miss: {self.unsatCoreCache.misscnt}")
-        if self.usePathProjectionCache:
+        if self.useEPC:
             self.logger.info(f"Eq Path Reg cache size : {self.eqPathRegCache.size()}")
             self.logger.info(f"Eq Path Reg cache hit : {self.eqPathRegCache.hitcnt}")
             self.logger.info(f"Eq Path Reg cache miss: {self.eqPathRegCache.misscnt}")
             self.logger.info(f"Eq Path Mem cache size : {self.eqPathMemCache.size()}")
             self.logger.info(f"Eq Path Mem cache hit : {self.eqPathMemCache.hitcnt}")
             self.logger.info(f"Eq Path Mem cache miss: {self.eqPathMemCache.misscnt}")
+        if self.useIPC:
             self.logger.info(f"InEq Path Reg cache size : {self.ineqPathRegCache.size()}")
             self.logger.info(f"InEq Path Reg cache hit : {self.ineqPathRegCache.hitcnt}")
             self.logger.info(f"InEq Path Reg cache miss: {self.ineqPathRegCache.misscnt}")
@@ -1343,19 +1344,20 @@ class symbolic_engine:
 
 if __name__ == "__main__":
     engine = symbolic_engine()
-    func = "nanf"
+    func = "mbtowc"
     prefix = f"/home/cervol/EA/data/newlib-clean/{func}"
 
     # engine.setSolver('bitwuzla')
     engine.setSolver('z3')
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
     engine.enableStackArray()
-    engine.enableModelReuse()
-    engine.enableModelGeneralize()
+    engine.enableEPC()
+    engine.enableIPC()
+    # engine.enableModelReuse()
+    # engine.enableModelGeneralize()
     # engine.disableSimplify()
     # engine.enableUnsatCoreCache()
     # engine.enableRUC()
-    # engine.enablePathProjectionCache()
     # engine.enableTrivialCache()
     # engine.enableRedundantCache()
     # engine.enableRPC()

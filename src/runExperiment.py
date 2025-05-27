@@ -18,7 +18,8 @@ parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable t
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
 parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
-parser.add_argument('--PathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off).')
+parser.add_argument('--EquivalentPathCache', '-epc', action='store_true', help='Enable equivalent path cache. (default off).')
+parser.add_argument('--InequivalentPathCache', '-ipc', action='store_true', help='Enable inequivalent path cache. (default off).')
 parser.add_argument('--logSuffix', '-ls', type=str, default='', help='Suffix to append to the log directory by timestamp.')
 parser.add_argument('--logName', '-n', type=str, help='Name of the log directory')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
@@ -58,7 +59,8 @@ def resetEngine(func_name):
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,
                              useSimplify=not args.disableSimplify,
-                             usePathProjectionCache=args.PathProjectionCache,
+                             useEPC=args.EquivalentPathCache,
+                             useIPC=args.InequivalentPathCache,
                              useRUC=args.RUCCache,
                              useRPC=args.RPCache,
                              modelReuse=args.modelReuse,
@@ -98,8 +100,10 @@ def setLogger():
         logger.info("Unsat core cache: enabled")
     if not args.disableSimplify:
         logger.info("Simplify: enabled")
-    if args.PathProjectionCache:
-        logger.info("Path projection cache: enabled")
+    if args.EquivalentPathCache:
+        logger.info("Equivalent path cache: enabled")
+    if args.InequivalentPathCache:
+        logger.info("Inequivalent path cache: enabled")
     if args.RUCCache:
         logger.info("Unsat core cache for redundant check (RUC): enabled")
     if args.RPCache:
@@ -296,11 +300,12 @@ if __name__ == "__main__":
         if engine.useUnsatCoreCache:
             logger.info(f"unsatCore Cache hit cnt: {engine.unsatCoreCache.hitcnt}")
             logger.info(f"unsatCore Cache miss cnt: {engine.unsatCoreCache.misscnt}")
-        if engine.usePathProjectionCache:
+        if engine.useEPC:
             logger.info(f"eq pathReg Cache hit cnt: {engine.eqPathRegCache.hitcnt}")
             logger.info(f"eq pathReg Cache miss cnt: {engine.eqPathRegCache.misscnt}")
             logger.info(f"eq pathMem Cache hit cnt: {engine.eqPathMemCache.hitcnt}")
             logger.info(f"eq pathMem Cache miss cnt: {engine.eqPathMemCache.misscnt}")
+        if engine.useIPC:
             logger.info(f"ineq pathReg Cache hit cnt: {engine.ineqPathRegCache.hitcnt}")
             logger.info(f"ineq pathReg Cache miss cnt: {engine.ineqPathRegCache.misscnt}")
             logger.info(f"ineq pathMem Cache hit cnt: {engine.ineqPathMemCache.hitcnt}")

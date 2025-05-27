@@ -16,12 +16,12 @@ parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose 
 parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexample file (json format)')
 parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
-parser.add_argument('--pathProjection', '-pp', action='store_true', help='Enable path projection. (default off). Note: `-pp` requires the solver to be z3.')
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off).')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
 parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
-parser.add_argument('--pathProjectionCache', '-pc', action='store_true', help='Enable path projection cache. (default off).')
+parser.add_argument('--EquivalentPathCache', '-epc', action='store_true', help='Enable equivalent path projection cache. (default off).')
+parser.add_argument('--InequivalentPathCache', '-ipc', action='store_true', help='Enable inequivalent path projection cache. (default off).')
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
 parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
 parser.add_argument('--modelReuse', '-mr', action='store_true', help='Enable model reuse. (default off).')
@@ -36,12 +36,12 @@ if __name__ == "__main__":
                              directByte=args.directByte,
                              retReg=args.retReg,
                              verbose=not args.quiet,
-                             pathProjection=args.pathProjection,
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,
                              useSimplify=not args.disableSimplify,
-                             usePathProjectionCache=args.pathProjectionCache,
+                             useEPC=args.EquivalentPathCache,
+                             useIPC=args.InequivalentPathCache,
                              useRUC=args.RUCCache,
                              useRPC=args.RPCache,
                              modelReuse=args.modelReuse,
