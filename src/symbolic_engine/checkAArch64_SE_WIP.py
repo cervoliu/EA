@@ -59,7 +59,7 @@ class symbolic_engine:
 
     def __init__(self, **args) -> None:
         # args
-        self.identifier = args.get('logger_name', 'SymboicExecution engine')
+        self.identifier = args.get('logger_name', 'SymbolicExecution engine')
         self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
         self.bound = args.get('bound', 2)
         self.solverTimeout = args.get('sto', 0)
@@ -71,7 +71,7 @@ class symbolic_engine:
         self.solver = SOLVER.BITWUZLA
         self.verbose = args.get('verbose', False)
         self.startAddr = args.get('text', DEF_TEXT_ADDR)
-        self.enrtyAddr = self.startAddr
+        self.entryAddr = self.startAddr
         # utils
         self.byteCache: Dict[str, Tuple[bytes, int]] = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
@@ -203,7 +203,7 @@ class symbolic_engine:
             self.preCond = parse_formula_file(self.preCondFile, self.ctx)
         
     def loadProgram(self, path, directByte=False):
-        assert os.path.isfile(path), f"{path} is not a asm program file paath"
+        assert os.path.isfile(path), f"{path} is not a asm program file path"
         if not path in self.byteCache:
             if not directByte:
                 byte, entryAddr = loadAsmFile(path, start=self.startAddr)
@@ -213,8 +213,8 @@ class symbolic_engine:
             #endif
             byte += retStatmentBytes
             self.byteCache[path] = byte, entryAddr
-        programBytes, self.enrtyAddr = self.byteCache[path]
-        self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.enrtyAddr, programBytes, False)
+        programBytes, self.entryAddr = self.byteCache[path]
+        self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.entryAddr, programBytes, False)
     
     def init_ctxt(self, path):
         """Setup memory and register values."""
@@ -417,7 +417,7 @@ class symbolic_engine:
                 debug_print(f"{pc}\t\t\t{instr}")
             debug_print("")
 
-        pc = self.enrtyAddr
+        pc = self.entryAddr
         bound_record = dict()
         execute_path = []
 
