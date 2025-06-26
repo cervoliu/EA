@@ -1,5 +1,6 @@
 from checkAArch64_SE_WIP import symbolic_engine
 import json
+import os
 
 #!/usr/bin/env python3
 # coding: utf-8
@@ -16,19 +17,20 @@ class TestCexDump(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-        self.eqDir = "/home/arm64/Desktop/EA/data/eqTests"
-        self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
-        self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
-        self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
-        self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
-        self.cexDir = "/home/arm64/Desktop/EA/data/cexTests"
-        self.cexDumpPath1 = "/home/arm64/Desktop/EA/data/tmpTests/cex1.json"
-        self.cexDumpPath2 = "/home/arm64/Desktop/EA/data/tmpTests/cex2.json"
-        self.cexDumpPath3 = "/home/arm64/Desktop/EA/data/tmpTests/cex3.json"
-        self.cexDumpPath4 = "/home/arm64/Desktop/EA/data/tmpTests/cex4.json"
-        self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cex.json"
-        self.specDir = "/home/arm64/Desktop/EA/data/specTests"
-        self.globalDir = "/home/arm64/Desktop/EA/data/globalTests"
+        cwd = os.getcwd()
+        self.eqDir = f"{cwd}/data/eqTests"
+        self.inEqDir = f"{cwd}/data/inEqTests"
+        self.memDir = f"{cwd}/data/memoryTests"
+        self.tmpDir = f"{cwd}/data/tmpTests"
+        self.benchmarkDir = f"{cwd}/data/benchmark"
+        self.cexDir = f"{cwd}/data/cexTests"
+        self.cexDumpPath1 = f"{cwd}/data/tmpTests/cex1.json"
+        self.cexDumpPath2 = f"{cwd}/data/tmpTests/cex2.json"
+        self.cexDumpPath3 = f"{cwd}/data/tmpTests/cex3.json"
+        self.cexDumpPath4 = f"{cwd}/data/tmpTests/cex4.json"
+        self.cexDumpPath = f"{cwd}/data/tmpTests/cex.json"
+        self.specDir = f"{cwd}/data/specTests"
+        self.globalDir = f"{cwd}/data/globalTests"
 
     """InEq Tests"""
     def test_inEq1(self):

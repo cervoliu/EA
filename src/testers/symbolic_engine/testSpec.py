@@ -15,15 +15,16 @@ class TestSpec(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-        self.eqDir = "/home/arm64/Desktop/EA/data/eqTests"
-        self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
-        self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
-        self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
-        self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
-        self.stackDir = "/home/arm64/Desktop/EA/data/stackTests"
-        self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cexStack.json"
-        self.specPath = "/home/arm64/Desktop/EA/data/stackTests/spec/nocross.spec"
-        self.specDir = "/home/arm64/Desktop/EA/data/specTests"
+        cwd = os.getcwd()
+        self.eqDir = f"{cwd}/data/eqTests"
+        self.inEqDir = f"{cwd}/data/inEqTests"
+        self.memDir = f"{cwd}/data/memoryTests"
+        self.tmpDir = f"{cwd}/data/tmpTests"
+        self.benchmarkDir = f"{cwd}/data/benchmark"
+        self.stackDir = f"{cwd}/data/stackTests"
+        self.cexDumpPath = f"{cwd}/data/tmpTests/cexStack.json"
+        self.specPath = f"{cwd}/data/stackTests/spec/nocross.spec"
+        self.specDir = f"{cwd}/data/specTests"
 
     def test_stack_inEq_wo_spec(self):
         self.engine.enableStackArray()

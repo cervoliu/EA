@@ -15,13 +15,14 @@ class TestStack(unittest.TestCase):
 
     def setUp(self):
         self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-        self.eqDir = "/home/arm64/Desktop/EA/data/eqTests"
-        self.inEqDir = "/home/arm64/Desktop/EA/data/inEqTests"
-        self.memDir = "/home/arm64/Desktop/EA/data/memoryTests"
-        self.tmpDir = "/home/arm64/Desktop/EA/data/tmpTests"
-        self.benchmarkDir = "/home/arm64/Desktop/EA/data/benchmark"
-        self.stackDir = "/home/arm64/Desktop/EA/data/stackTests"
-        self.cexDumpPath = "/home/arm64/Desktop/EA/data/tmpTests/cexStack.json"
+        cwd = os.getcwd()
+        self.eqDir = f"{cwd}/data/eqTests"
+        self.inEqDir = f"{cwd}/data/inEqTests"
+        self.memDir = f"{cwd}/data/memoryTests"
+        self.tmpDir = f"{cwd}/data/tmpTests"
+        self.benchmarkDir = f"{cwd}/data/benchmark"
+        self.stackDir = f"{cwd}/data/stackTests"
+        self.cexDumpPath = f"{cwd}/data/tmpTests/cexStack.json"
 
     """Eq Tests"""
     def test_stack_Eq1(self):
