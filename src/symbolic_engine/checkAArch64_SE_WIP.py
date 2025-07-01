@@ -7,31 +7,12 @@ import time
 import os
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte, DEF_TEXT_ADDR
+from elf2byte import elfFile2Byte
 import json
 from enum import Enum, auto
-
-_ctx = TritonContext(ARCH.AARCH64)
-
-logging.basicConfig(level=logging.DEBUG,
-                    format='%(asctime)s [%(levelname)s] %(message)s')
-DEBUG = False
-
-DEF_ASM_METHOD="cross"
-
-REG_PREFFIX = "reg#"
-MEM_MODEL_PREFIX = "memory#x"
-STACK_MODEL_PREFIX = "stack#x"
-DEF_MEM_MODEL_PREFIX = "defMem"
-DEF_STACK_MODEL_PREFIX = "defStack"
+from basicConfig import *
 
 retStatmentBytes = bytes.fromhex(asmStr2Byte("ret", method=DEF_ASM_METHOD)[0])
-
-def debug_print(mes: str, logger=None):
-    if DEBUG:
-        if logger:
-            logger.info(mes)
-        else:
-            print(mes)
 
 """ assemble asm file from `path` to bytes"""
 def loadAsmFile(path: str, start=DEF_TEXT_ADDR, method=DEF_ASM_METHOD) -> Tuple[bytes, int]:
@@ -61,7 +42,8 @@ class symbolic_engine:
         # args
         self.identifier = args.get('logger_name', 'SymbolicExecution engine')
         self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
-        self.bound = args.get('bound', 2)
+        self.loopBound = args.get('loopBound', 4)
+        self.callBound = args.get('callBound', 4)
         self.solverTimeout = args.get('sto', 0)
         self.stackArray = args.get('stackArray', False) # use independent array to model stack
         self.checkMode = args.get('checkMode', self.CHECKMODE.WHOLEMEM)
@@ -70,8 +52,8 @@ class symbolic_engine:
         self.casePerPath = args.get('casePerPath', 1)  # test case num per path
         self.solver = SOLVER.BITWUZLA
         self.verbose = args.get('verbose', False)
-        self.startAddr = args.get('text', DEF_TEXT_ADDR)
-        self.entryAddr = self.startAddr
+        self.textAddr = args.get('text', DEF_TEXT_ADDR) # the address of .text
+        self.entryAddr = self.textAddr # the address of the entry function
         # utils
         self.byteCache: Dict[str, Tuple[bytes, int]] = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
@@ -145,7 +127,7 @@ class symbolic_engine:
         # if memAccess.getLeaAst():
         if not self.stackArray or \
             (not memAccess.getBaseRegister() or memAccess.getBaseRegister().getName() != ctx.registers.sp.getName()):
-            debug_print(f"collect written memory {memAccess}")
+            self.logger.debug(f"collect written memory {memAccess}")
             self.write_mem.add(memAccess)
 
     def clearReadMemRecord(self):
@@ -160,7 +142,7 @@ class symbolic_engine:
 
     def readRegCallback(self, ctx: TritonContext, reg):
         """Collect every read mem"""
-        debug_print(f"collect read reg {reg}")
+        self.logger.debug(f"collect read reg {reg}")
         self.read_reg.add(ctx.getParentRegister(reg))
 
     def clearReadRegRecord(self):
@@ -191,9 +173,13 @@ class symbolic_engine:
     def getSolver(self):
         return self.ctx.getSolver()
     
-    def setBound(self, bound: int):
-        self.logger.info(f"Set bound to {bound}.")
-        self.bound = bound
+    def setLoopBound(self, loopBound: int):
+        self.logger.info(f"Set loop bound to {loopBound}.")
+        self.loopBound = loopBound
+    
+    def setCallBound(self, callBound: int):
+        self.logger.info(f"Set call bound to {callBound}.")
+        self.callBound = callBound
 
     def addPreCond(self, preCond):
         self.preCond.append(preCond)
@@ -203,18 +189,30 @@ class symbolic_engine:
             self.preCond = parse_formula_file(self.preCondFile, self.ctx)
         
     def loadProgram(self, path, directByte=False):
-        assert os.path.isfile(path), f"{path} is not a asm program file path"
-        if not path in self.byteCache:
-            if not directByte:
-                byte, entryAddr = loadAsmFile(path, start=self.startAddr)
-            else:
-                with open(path, 'rb') as f:
-                    byte = f.read()
+        """Load program from path, and set the entry address."""
+        assert os.path.isfile(path), f"{path} is not a program file path"
+        # if the file path is an asm (.s) file
+        # NOTE: it is assumed that the entry function of the asm file is `main`
+        # and that the start address of main is at the beginning of .text
+        if path.endswith('.s'):
+            if not path in self.byteCache:
+                if not directByte:
+                    byte, entryAddr = loadAsmFile(path, start=self.textAddr)
+                else:
+                    with open(path, 'rb') as f:
+                        byte = f.read()
+                #endif
+                byte += retStatmentBytes
+                self.byteCache[path] = byte, entryAddr
+            programBytes, self.entryAddr = self.byteCache[path]
+            self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.entryAddr, programBytes, False)
+        elif path.endswith('.elf'):
+            if not path in self.byteCache:
+                programBytes, textAddr, entryAddr = elfFile2Byte(path)
+                self.byteCache[path] = programBytes, textAddr, entryAddr
             #endif
-            byte += retStatmentBytes
-            self.byteCache[path] = byte, entryAddr
-        programBytes, self.entryAddr = self.byteCache[path]
-        self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.entryAddr, programBytes, False)
+            programBytes, self.textAddr, self.entryAddr = self.byteCache[path]
+            self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.textAddr, programBytes, False)
     
     def init_ctxt(self, path):
         """Setup memory and register values."""
@@ -281,7 +279,7 @@ class symbolic_engine:
                 if real_addr in usedMem:  # we filter unused mem
                     regular_cex[k] = v  # same
                 else:
-                    debug_print(f"Cex generation: filtered unused mem: {k}: {v}")
+                    self.logger.debug(f"Cex generation: filtered unused mem: {k}: {v}")
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
                 regular_cex[k] = v  # same
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
@@ -310,7 +308,7 @@ class symbolic_engine:
                 raise ValueError(f"Unexpected solver setting: {self.solver}")
             # Note: maybe buggy when add stack prefix? -- default to memory prefix
             if key not in regular_cex:
-                debug_print(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
+                self.logger.debug(f"Adding cex model: default read memory {hex(addr)} to {default_mem_value}\tKey: {key}")
                 regular_cex[key] = default_mem_value
         # endfor
         # post process cex
@@ -320,21 +318,21 @@ class symbolic_engine:
 
     def seed_ctxt(self, seed: dict):
         """Seed registers and mems"""
-        debug_print(f"init seed... Seed: {seed}")
+        self.logger.debug(f"init seed... Seed: {seed}")
         # first set default value
         default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
         self.ctx.EA_setDefaultMemoryValue(default_mem_value)
-        debug_print(f"setting the default memory value to {hex(default_mem_value)}")
+        self.logger.debug(f"setting the default memory value to {hex(default_mem_value)}")
         default_stack_value = seed.get(DEF_STACK_MODEL_PREFIX, 0x00)
         self.ctx.EA_setDefaultStackValue(default_stack_value)
-        debug_print(f"setting the default stack value to {hex(default_stack_value)}")
+        self.logger.debug(f"setting the default stack value to {hex(default_stack_value)}")
 
         # first set register
         for k, v in list(seed.items()):
             if isinstance(k, str):
                 pass
             else:
-                debug_print(f"set register {k} to {v}")
+                self.logger.debug(f"set register {k} to {v}")
                 self.ctx.setConcreteRegisterValue(k, v)
 
         for k, v in list(seed.items()):
@@ -343,7 +341,7 @@ class symbolic_engine:
                 address = int(k, 16)
                 value = v
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
-                debug_print(f"setting the memory address {hex(address)} to byte {hex(v)}")
+                self.logger.debug(f"setting the memory address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):  
                 k = k.replace(STACK_MODEL_PREFIX, "0x")
                 address = int(k, 16)
@@ -351,14 +349,14 @@ class symbolic_engine:
                 memAccess = MemoryAccess(address, CPUSIZE.BYTE)
                 memAccess.setBaseRegister(self.ctx.registers.sp)
                 self.ctx.EA_setOnlyConcreteMemoryValue(memAccess, value, False)
-                debug_print(f"setting the stack address {hex(address)} to byte {hex(v)}") 
+                self.logger.debug(f"setting the stack address {hex(address)} to byte {hex(v)}") 
             elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
                 pass # ignore
             elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
                 pass # ignore
             else:
                 pass # register
-                # debug_print(f"set register {k} to {v}")
+                # self.logger.debug(f"set register {k} to {v}")
                 # self.ctx.setConcreteRegisterValue(k, v)
                 # except TypeError:
                 #     self.ctx.setConcreteRegisterValue(self.ctx.getRegister(k), v.getValue())
@@ -410,44 +408,54 @@ class symbolic_engine:
         """Emulate one run, return (retRegAst, memoryAst, path_condition)."""
         
         def show_path(execute_path):
-            debug_print("detailed paths:")
+            self.logger.debug("detailed paths:")
             for instruction in execute_path:
                 pc = hex(instruction[0])
                 instr = instruction[1]
-                debug_print(f"{pc}\t\t\t{instr}")
-            debug_print("")
+                self.logger.debug(f"{pc}\t\t\t{instr}")
+            self.logger.debug("")
 
         pc = self.entryAddr
-        bound_record = dict()
+        stack_depth = 1
+        frame_visit = [dict()] # A stack of dict, maps address to its visited times for each calling frame
         execute_path = []
 
-        while pc:
-            bound_record[pc] = bound_record.get(pc, 0) + 1
-            if bound_record[pc] > self.bound:
-                self.logger.warning(f"address {hex(pc)} reaches bound {self.bound}")
-                # if DEBUG:
-                #     show_path(execute_path)
-                return None
-
-            # debug_print(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
-
+        while pc and stack_depth:
             if not self.ctx.isConcreteMemoryValueDefined(pc, 4):
-                self.logger.warning(f"Attempting to execuate uninitialized memory address {hex(pc)}, drop this path")
+                self.logger.warning(f"Attempting to execute uninitialized memory address {hex(pc)}, drop this path")
                 return None
+            
+            addr_visit = frame_visit[-1] # the dict of the current stack frame
+            addr_visit[pc] = addr_visit.get(pc, 0) + 1
+            if addr_visit[pc] > self.loopBound:
+                self.logger.warning(f"address {hex(pc)} reaches loop bound {self.loopBound}")
+                # show_path(execute_path)
+                return None
+
+            # self.logger.debug(f"The value of x2, x3 before executing {hex(pc)} is {hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x2))};{hex(self.ctx.getConcreteRegisterValue(self.ctx.registers.x3))}. ")
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
-            debug_print(f"Before executing {instruction}")
             self.ctx.processing(instruction)
-            debug_print(f"After executing {instruction}")
-            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
 
             inst_str = instruction.getDisassembly()
+            self.logger.debug(f"After executing {instruction}")
+            # if the instruction is function call (`bl` or `blr`)
+            if inst_str.startswith("bl ") or inst_str.startswith("blr "):
+                stack_depth += 1
+                if stack_depth > self.callBound:
+                    self.logger.warning(f"the path reaches call bound {self.callBound}")
+                    # show_path(execute_path)
+                    return None
+                frame_visit.append(dict())
+            elif opcode == retStatmentBytes: # ret
+                stack_depth -= 1
+                frame_visit.pop()
+            pc = self.ctx.getConcreteRegisterValue(self.ctx.registers.pc)
             execute_path.append((pc, inst_str))
         # endwhile
 
-        # if DEBUG:
-        #     show_path(execute_path)
+        # show_path(execute_path)
 
         """ return value """
         # path condition
@@ -465,7 +473,7 @@ class symbolic_engine:
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
         memoryDict = dict()
-        debug_print(f"write mem: {self.write_mem}")
+        self.logger.debug(f"write mem: {self.write_mem}")
         for memAccess in self.write_mem:
             size = memAccess.getSize()
             addr = memAccess.getAddress()
@@ -475,7 +483,7 @@ class symbolic_engine:
                 valueAst = ast.select(memoryAst, accessAst)
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
-        debug_print(f"memoryDict: {memoryDict}")
+        self.logger.debug(f"memoryDict: {memoryDict}")
         return retReg_expr, memoryDict, pathCondition
 
     def regular_model(self, model):
@@ -493,7 +501,7 @@ class symbolic_engine:
                     seed.update({symVar.getAlias(): v.getValue()})
                     pass
             except TypeError as e:
-                debug_print(f"{e}\tk: {k}\tv: {v}")
+                self.logger.debug(f"{e}\tk: {k}\tv: {v}")
                 # NOTE: this is not elegant, however, currently we dont know why variable is dead
                 if str(e).count("This symbolic variable is dead.") > 0:
                     seed.update({self.ctx.getRegister(v.getVariable().getAlias()): v.getValue()})
@@ -528,9 +536,9 @@ class symbolic_engine:
                         constraintHash = constraint.getHash()
                         if constraintHash not in visitedBranches:
                             visitedBranches.add(constraintHash)
-                            debug_print(f"Asking seed constraint {constraint}...")
+                            self.logger.debug(f"Asking seed constraint {constraint}...")
                             models = self.ctx.getModel(constraint)
-                            debug_print(f"Done seed model solving... Model: {models}")
+                            self.logger.debug(f"Done seed model solving... Model: {models}")
                             seed = self.regular_model(models)
                             if seed:
                                 inputs.append(seed)
@@ -561,7 +569,7 @@ class symbolic_engine:
             # for m in models:
             #     res.append(self.postProcess_cex(self.regular_model(m), program_path, None))
             # return res
-            debug_print(f"models of test case {pathCondition}: {models}")
+            self.logger.debug(f"models of test case {pathCondition}: {models}")
             if not models:
                 self.logger.warning("path condition is TRUE -- there is no other path, and therefore there is no `necessary` input for the only path")
             return list(map(lambda m: self.postProcess_cex(m, program_path, None), models))
@@ -579,9 +587,9 @@ class symbolic_engine:
             ast = self.ctx.getAstContext()
             dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]
             constraint = constraint = ast.land(dummy + self.preCond)
-            debug_print(f"Asking precondition constraint {constraint}...")
+            self.logger.debug(f"Asking precondition constraint {constraint}...")
             model, status, _ = self.ctx.getModel(constraint, status=True)
-            debug_print(f"Done precondition init model solving... Model: {model}")
+            self.logger.debug(f"Done precondition init model solving... Model: {model}")
             if status == SOLVER_STATE.SAT:
                 seed = self.regular_model(model)
                 # NOTE: maybe wrong if precond is unsat?
@@ -598,6 +606,7 @@ class symbolic_engine:
 
     def symbolicExecution(self, path, tc_path=None):
         """Found every seed so that every branch will be taken."""
+        self.logger.info(f"==== Concolic executing {path} ====")
         # We start the execution with a random value where x0 is 0x50000.
         generatedInput = list()
         worklist = self.generate_init_seed()
@@ -617,6 +626,8 @@ class symbolic_engine:
             # Take the first seed
             seed = worklist[0]
 
+            self.logger.debug(f"Symbolic execution with seed: {seed}")
+
             # Symbolize inputs
             self.symbolize_inputs(seed)
 
@@ -631,8 +642,7 @@ class symbolic_engine:
                 if pathHash not in pathHashes:
                     result.append(retVal)
                     pathHashes.add(pathHash)
-                    if tc_path is not None:
-                        pathConditions.append(pathCondition)
+                    pathConditions.append(pathCondition)
                     # testCases.extend(self.generate_test_case(pathCondition, path))
             else:
                 self.logger.warning("---- Encountering execution bound. Early stopping... ----")
@@ -648,8 +658,9 @@ class symbolic_engine:
                 if inputs not in generatedInput and inputs not in worklist:
                     # note: not working for mem symbol
                     worklist += [dict(inputs)]
-
-        debug_print(f"===== Done symbolic execution. Visited Pathes: {pathConditions}")
+        
+        self.logger.info(f"===== Done symbolic execution. Number of paths: {len(result)} =====")
+        self.logger.debug(f"Visited Pathes: {pathConditions}")
         if tc_path is not None:
             for pathCondition in pathConditions:
                 testCases.extend(self.generate_test_case(pathCondition, path))
@@ -673,7 +684,7 @@ class symbolic_engine:
 
         def solve(constraint):
             nonlocal timeoutCnt, unknownCnt, oomCnt
-            # debug_print(f"Solving: {constraint}", logger=self.logger)
+            self.logger.debug(f"Solving: {constraint}")
             model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             if self.verbose:
                 self.logger.info(f"Smt solver solving Time: {solvingTime}ms. SAT Status: {status}.")
@@ -724,8 +735,8 @@ class symbolic_engine:
                 register1 = result1
                 register2 = result2
             # endif
-            # debug_print(f"Result 1: {result1}")
-            # debug_print(f"Result 2: {result2}")
+            # self.logger.debug(f"Result 1: {result1}")
+            # self.logger.debug(f"Result 2: {result2}")
             for res1 in register1:
                 for res2 in register2:
                     res1Value, _, pathCond1 = res1
@@ -818,10 +829,8 @@ class symbolic_engine:
         # self.logger.info(f"==== Using solver {self.getSolver()} ====")
         self.logger.info(f"==== Comparing {path1} and {path2} ====")
         start = time.time()
-        self.logger.info(f"==== Concolic executing {path1} ====")
         result_code1 = self.symbolicExecution(path1)
         self.clearAllRecord()
-        self.logger.info(f"==== Concolic executing {path2} ====")
         result_code2 = self.symbolicExecution(path2)
         result, model = self.checkResultEquivalence(result_code1, result_code2)
         end = time.time()
@@ -833,108 +842,3 @@ class symbolic_engine:
             self.logger.info(f"==== Dumping counterexample to {cexPath} ====")
 
         return result, model
-
-
-if __name__ == "__main__":
-    # print("---- InEq Test. ----")
-    engine = symbolic_engine(bound=2, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
-    # """InEq"""
-    # print("---- InEq Test. ----")
-    # prefix = "/home/arm64/Desktop/EA/data/inEqTests"
-    # # asmFile1 = f"{prefix}/p7.s"
-    # # asmFile2 = f"{prefix}/p7_add1.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # ineq2
-    # asmFile1 = f"{prefix}/p13_add1.s"
-    # asmFile2 = f"{prefix}/p13.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p23_del1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # ineq2
-    # # asmFile1 = f"{prefix}/p25_change1.s"
-    # # asmFile2 = f"{prefix}/p25.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    
-    # print("---- Eq Test. ----")
-    # """Eq"""
-    # # p21
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/p21_cycle_64_asplos13.s"
-    # asmFile2 = f"{prefix}/p21_cycle_64.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p25
-    # # asmFile1 = f"{prefix}/p25_eor.s"
-    # # asmFile2 = f"{prefix}/p25_modify.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # jmp contained
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/b.s"
-    # # asmFile2 = f"{prefix}/b_res.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # # csel
-    # # asmFile1 = f"{prefix}/csel_b.s"
-    # # asmFile2 = f"{prefix}/csel.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p10
-    # # asmFile1 = f"{prefix}/p10_add1.s"
-    # # asmFile2 = f"{prefix}/p10_eq_64.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p13
-    # # asmFile1 = f"{prefix}/p13_add1.s"
-    # # asmFile2 = f"{prefix}/p13.s"
-    # # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # loop
-    # engine.setBound(4)
-    # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # asmFile1 = f"{prefix}/loop.s"
-    # asmFile2 = f"{prefix}/loop.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # # p23
-    # # prefix = "/home/arm64/Desktop/EA/data/eqTests"
-    # # asmFile1 = f"{prefix}/p23 _add1.s"
-    # # asmFile2 = f"{prefix}/p23.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-
-    print("---- Memory Test. ----")
-    engine.setBound(4)
-
-    # """Mem Test"""
-
-    prefix = "/home/arm64/Desktop/EA/data/memoryTests"
-    # def cb(ctx: TritonContext):
-    #     # res: register value, path constriant
-    #     x0_originVar = ctx.getSymbolicVariable(ctx.registers.x0.getName())
-    #     x0 = ctx.getSymbolicExpression(x0_originVar.getId()).getAst()
-    #     return x0 == DEF_START_ADDRESS + 0x10000
-    # engine.addPreCondCallback(cb)
-    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
-    engine.checkMode = engine.CHECKMODE.PERBYTE
-    # arraySum
-    asmFile1 = f"{prefix}/sumArray.s"
-    asmFile2 = f"{prefix}/sumArray_inEq.s"
-    engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.setBound(6400)
-    # strlen
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq1.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
-    # asmFile1 = f"{prefix}/strlen.s"
-    # asmFile2 = f"{prefix}/strlen_ident_inEq2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    # engine.removePreCondCallback()
-
-    # print("---- Tmp Test. ----")
-    # """tmp Test"""
-    # prefix = "/home/arm64/Desktop/EA/data/tmpTests"
-    # # arraySum
-    # asmFile1 = f"{prefix}/tmp1.s"
-    # asmFile2 = f"{prefix}/tmp2.s"
-    # engine.check2AsmEquivalence(asmFile1, asmFile2)
-    

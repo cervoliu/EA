@@ -3,7 +3,8 @@ import argparse
 
 parser = argparse.ArgumentParser(description='Asm test case generator.')
 
-parser.add_argument('--bound', '-b', type=int, default=4, help='Loop unrolling bound (default: 4)')
+parser.add_argument('--loopBound', '-lb', type=int, default=4, help='loop unrolling bound (default: 4)')
+parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling stack bound (default: 4)')
 parser.add_argument('--file', '-f', type=str, required=True, help='The asm file for test case generation.')
 parser.add_argument('--solver', '-s', type=str, choices=['z3', 'bitwuzla'], default='bitwuzla', help='The smt solver (z3/bitwuzla). Default bitwuzla.')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
@@ -17,9 +18,11 @@ parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose 
 
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(bound=args.bound, sto=args.smtTimeout,
-                             directByte=args.directByte, retReg=args.retReg,
-                             casePerPath=args.num,
+    engine = symbolic_engine(loopBound=args.loopBound,
+                             callBound=args.callBound,
+                             sto=args.smtTimeout,
+                             directByte=args.directByte,
+                             retReg=args.retReg,
                              verbose=not args.quiet,
                              solver=args.solver)
     if args.stackArray:
@@ -27,5 +30,3 @@ if __name__ == "__main__":
     if args.specPath:
         engine.setPreCondFile(args.specPath)
     engine.symbolicExecution(args.file, tc_path=args.cexPath)
-
-# python tc_gen.py -f /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -cp cex.json
