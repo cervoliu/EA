@@ -41,7 +41,7 @@ class symbolic_engine:
     def __init__(self, **args) -> None:
         # args
         self.identifier = args.get('logger_name', 'SymbolicExecution engine')
-        self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.MERGE_REG)
+        self.solveMethod = args.get('solveMethod', self.SOLVEMETHOD.EMPTY)
         self.loopBound = args.get('loopBound', 4)
         self.callBound = args.get('callBound', 4)
         self.solverTimeout = args.get('sto', 0)
@@ -537,9 +537,11 @@ class symbolic_engine:
                         if constraintHash not in visitedBranches:
                             visitedBranches.add(constraintHash)
                             self.logger.debug(f"Asking seed constraint {constraint}...")
-                            models = self.ctx.getModel(constraint)
-                            self.logger.debug(f"Done seed model solving... Model: {models}")
-                            seed = self.regular_model(models)
+                            model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+                            if status == SOLVER_STATE.TIMEOUT:
+                                raise TimeoutError(f"Timeout {solvingTime}ms for seed generation.")
+                            self.logger.debug(f"Done seed model solving... Model: {model}")
+                            seed = self.regular_model(model)
                             if seed:
                                 inputs.append(seed)
                 # endfor
@@ -588,7 +590,7 @@ class symbolic_engine:
             dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]
             constraint = constraint = ast.land(dummy + self.preCond)
             self.logger.debug(f"Asking precondition constraint {constraint}...")
-            model, status, _ = self.ctx.getModel(constraint, status=True)
+            model, status, _ = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             self.logger.debug(f"Done precondition init model solving... Model: {model}")
             if status == SOLVER_STATE.SAT:
                 seed = self.regular_model(model)
@@ -600,6 +602,7 @@ class symbolic_engine:
                 return []
             elif status == SOLVER_STATE.TIMEOUT:
                 self.logger.warning(f"Solving precondition in {self.preCondFile} timed out. Using default seed.")
+                raise TimeoutError(f"Timeout {self.solverTimeout}s for initial seed generation.")
 
         return init_seed
 
