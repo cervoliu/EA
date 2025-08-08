@@ -20,6 +20,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     engine = symbolic_engine(loopBound=args.loopBound,
                              callBound=args.callBound,
+                             casePerPath=args.num,
                              sto=args.smtTimeout,
                              directByte=args.directByte,
                              retReg=args.retReg,
