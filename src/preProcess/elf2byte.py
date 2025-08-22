@@ -13,18 +13,25 @@ def parse_text_segment_info(objdump_x_output: str) -> Tuple[int, int, int]:
     提取 .text 段的虚拟地址 (VMA)、文件偏移、大小
     返回值：(vma, file_offset, size)
     """
-    # 示例匹配行：
-    # 0 .text         00000074  0000000000040000  ...  00010000
+    # 支持 .text 及 .text.* 段，合并所有 .text* 段
+    # 0 .text.funcname  00000074  0000000000040000  ...  00010000
     section_re = re.compile(
-        r"\s*\.text\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+[0-9a-fA-F]+\s+([0-9a-fA-F]+)"
+        r"\s*\.text[.\w]*\s+([0-9a-fA-F]+)\s+([0-9a-fA-F]+)\s+[0-9a-fA-F]+\s+([0-9a-fA-F]+)"
     )
+    vma_list = []
+    offset_list = []
+    size_list = []
     for line in objdump_x_output.splitlines():
         match = section_re.search(line)
         if match:
             size_hex, vma_hex, offset_hex = match.groups()
-            return int(vma_hex, 16), int(offset_hex, 16), int(size_hex, 16)
-
-    raise ValueError("未能解析 .text 段信息")
+            vma_list.append(int(vma_hex, 16))
+            offset_list.append(int(offset_hex, 16))
+            size_list.append(int(size_hex, 16))
+    if vma_list and offset_list and size_list:
+        # 返回最小vma、最小offset、所有size之和
+        return min(vma_list), min(offset_list), sum(size_list)
+    raise ValueError("未能解析 .text* 段信息")
 
 def parse_start_address(objdump_x_output: str) -> int:
     """
