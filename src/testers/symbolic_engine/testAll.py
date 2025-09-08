@@ -1,8 +1,10 @@
+import os
 import unittest
 
 if __name__ == "__main__":
+    cwd = os.getcwd()
     suite = unittest.TestSuite()
-    disCoverPath = "/home/arm64/Desktop/EA/src/testers/symbolic_engine"
+    disCoverPath = f"{cwd}/src/testers/symbolic_engine"
     disCover = unittest.defaultTestLoader.discover(disCoverPath,
                                                    pattern="test*.py")
     for s in disCover:

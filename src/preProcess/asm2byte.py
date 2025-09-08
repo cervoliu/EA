@@ -4,17 +4,9 @@ import os
 import subprocess
 import sys
 
-from keystone import *
 from processUtils import preprocessText, parseLLVMObjDump2AsmByte, parseProgramObjDump2AsmByte
 from typing import Tuple
-
-DEF_TEXT_ADDR = 0x40000
-DEF_DATA_ADDR = 0x50000
-DEF_BSS_ADDR = 0x60000
-
-# ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
-# ks = Ks(KS_ARCH_ARM, KS_MODE_ARM)
-ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
+from basicConfig import *
 
 # input: asm str ; output: asm str represent in byte
 def asmStr2Byte_keystone(asm: str, **kwarg) -> Tuple[str, int]:
@@ -36,7 +28,7 @@ def asmStr2Byte_cross_complile(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpO
     textAddr = kwarg.get("text", DEF_TEXT_ADDR)
     dataAddr = kwarg.get("data", DEF_DATA_ADDR)
     bssAddr = kwarg.get("bss", DEF_BSS_ADDR)
-    cross_compile_cmd = f"aarch64-linux-gnu-gcc -march=armv8.2-a {tmpAsmPath} -o {tmpObjPath} " + \
+    cross_compile_cmd = f"aarch64-linux-gnu-gcc -march=armv8.2-a+crypto {tmpAsmPath} -o {tmpObjPath} " + \
                          f"-Ttext={hex(textAddr)} -Tdata={hex(dataAddr)} -Tbss={hex(bssAddr)}"
     # print(cross_compile_cmd)
     cross_compile_process = subprocess.run(cross_compile_cmd, shell=True,\
@@ -50,7 +42,7 @@ def asmStr2Byte_cross_complile(asm: str, tmpAsmPath="tmpAsm.s", tmpObjPath="tmpO
             objDumpStr = objDumpProcess.stdout.decode()
             byteStr, entryAddr = parseProgramObjDump2AsmByte(objDumpStr)
             # print(objDumpStr)
-            # print(f"parsed entry: {entryAddr}")
+            # print(f"parsed entry: {hex(entryAddr)}")
             # print(f"byteStr: {byteStr}")
             # NOTE: EntryAddr != text addr for init codes in real program
             return byteStr.upper(), entryAddr
@@ -139,26 +131,3 @@ def _bytes_to_debug_format(bytesStr: str, path: str):
         print(f"(b\"{instr[0]}\", \'{instr[1]}\'),")
 
     return instructions
-
-
-if __name__ == '__main__':
-#     method = "keystone"
-#     asmStr = '''
-#     cmp x0, x1
-#     b.ne l
-#     add x0, x0, #1
-# l:
-#     add x0, x0, x1
-#     ret
-# '''
-#     print(f"Origin Asm: {asmStr}")
-#     print(f"Convert to {asmStr2Byte(asmStr, method=method)}")
-#     file_path = "/home/arm64/Desktop/EA/data/tmpTests/testAsm.s"
-#     print(f"Test converting same str in file {file_path}")
-#     print(f"Convert to {asmFile2Byte(file_path, method=method)}")
-    # tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/ldadd.s"
-    tmp_path = "/home/arm64/Desktop/EA/data/tmpTests/newCmds.s"
-    print(f"Test converting same str in file {tmp_path}")
-    result = asmFile2Byte(tmp_path, method='clang')
-    print(f"Convert to {result}")
-    _bytes_to_debug_format(str(result[0]), tmp_path)

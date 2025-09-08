@@ -3,7 +3,8 @@ import argparse
 
 parser = argparse.ArgumentParser(description='Asm equivalence checker.')
 
-parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
+parser.add_argument('--loopBound', '-lb', type=int, default=4, help='loop unrolling bound (default: 4)')
+parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling stack bound (default: 4)')
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
 parser.add_argument('--file2', '-f2', type=str, required=True, help='The second asm file')
 parser.add_argument('--solver', '-s', type=str, choices=['z3', 'bitwuzla'], default='z3', help='The smt solver (z3/bitwuzla). Default to z3.')
@@ -29,7 +30,8 @@ parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enabl
 
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(bound=args.bound,
+    engine = symbolic_engine(loopBound=args.loopBound,
+                             callBound=args.callBound,
                              solver=args.solver,
                              sto=args.smtTimeout,
                              solveMethod=args.solveMethod,
@@ -54,5 +56,3 @@ if __name__ == "__main__":
     if args.perByte:
         engine.setCheckMode(engine.CHECKMODE.PERBYTE)
     engine.check2AsmEquivalence(args.file1, args.file2, cexPath=args.cexPath)
-
-# python main.py -f1 /home/arm64/Desktop/EA/data/benchmark/atomicOr/atomicOrr.s -f2 /home/arm64/Desktop/EA/data/benchmark/atomicOr/res.s
