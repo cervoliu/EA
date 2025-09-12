@@ -631,14 +631,15 @@ class symbolic_engine:
                 self.logger.info(f"RC hit: {sat}")
                 return sat
 
+        condList = self.splitLandNode(cond)
+        simplified_hashes = {}
+        for node in condList:
+            simplified_hash = self.simplifyAstNode(node)
+            simplified_hashes.setdefault(simplified_hash, node)
+        condList = list(simplified_hashes.values())
+        hashList = list(simplified_hashes.keys())
+
         if self.useRUC:
-            condList = self.splitLandNode(cond)
-            simplified_hashes = {}
-            for node in condList:
-                simplified_hash = self.simplifyAstNode(node)
-                simplified_hashes.setdefault(simplified_hash, node)
-            condList = list(simplified_hashes.values())
-            hashList = list(simplified_hashes.keys())
             hit, _ = self.ruc.query_subset(hashList)
             if hit:
                 self.logger.info("RUC hit.")
@@ -648,7 +649,7 @@ class symbolic_engine:
         if self.useRUC:
             _, core, status, solvingTime = self.ctx.getModelwithCore(condList, status=True, timeout=self.solverTimeout)
         else:
-            _, status, solvingTime = self.ctx.getModel(cond, status=True, timeout=self.solverTimeout)
+            _, status, solvingTime = self.ctx.getModel_list(condList, status=True, timeout=self.solverTimeout)
         after_solve_usage = resource.getrusage(resource.RUSAGE_THREAD)
         self.timeTracker.solver_usr.append(after_solve_usage.ru_utime - before_solve_usage.ru_utime)
         self.timeTracker.solver_sys.append(after_solve_usage.ru_stime - before_solve_usage.ru_stime)
@@ -1102,15 +1103,17 @@ class symbolic_engine:
                 else:
                     self.logger.info("TC miss.")
 
+            # split contraint into finer grind of conjunctions
+            constraintList = self.splitLandNode(constraint)
+            simplified_hashes = {}
+            for node in constraintList:
+                simplified_hash = self.simplifyAstNode(node)
+                simplified_hashes.setdefault(simplified_hash, node)
+            constraintList = list(simplified_hashes.values())
+            hashList = list(simplified_hashes.keys())
+
             # Unsat Core Cache
             if self.useUnsatCoreCache:
-                constraintList = self.splitLandNode(constraint)
-                simplified_hashes = {}
-                for node in constraintList:
-                    simplified_hash = self.simplifyAstNode(node)
-                    simplified_hashes.setdefault(simplified_hash, node)
-                constraintList = list(simplified_hashes.values())
-                hashList = list(simplified_hashes.keys())
 
                 hit, _ = self.unsatCoreCache.query_subset(hashList)
                 if hit:
@@ -1125,7 +1128,7 @@ class symbolic_engine:
             if self.useUnsatCoreCache:
                 model, core, status, solvingTime = self.ctx.getModelwithCore(constraintList, status=True, timeout=self.solverTimeout)
             else:
-                model, status, solvingTime = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
+                model, status, solvingTime = self.ctx.getModel_list(constraintList, status=True, timeout=self.solverTimeout)
             after_solver_usage = resource.getrusage(resource.RUSAGE_THREAD)
             self.timeTracker.solver_usr.append(after_solver_usage.ru_utime - before_solver_usage.ru_utime)
             self.timeTracker.solver_sys.append(after_solver_usage.ru_stime - before_solver_usage.ru_stime)
