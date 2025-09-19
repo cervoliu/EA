@@ -9,7 +9,8 @@ import argparse
 
 parser = argparse.ArgumentParser(description='Experiment settings.')
 
-parser.add_argument('--bound', '-b', type=int, default=4, help='Equivalence checking bound (default: 4)')
+parser.add_argument('--loopBound', '-lb', type=int, default=4, help='Equivalence checking loop bound (default: 4)')
+parser.add_argument('--callBound', '-cb', type=int, default=4, help='Equivalence checking call bound (default: 4)')
 parser.add_argument('--globalTimeout', '-gt', type=int, default=60, help='Global timeout in seconds (default: 60)')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
@@ -32,13 +33,13 @@ parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enabl
 
 args = parser.parse_args()
 
-base_path = "/home/cervol/EA"
+base_path = "/home/cervol/EA-paper"
 save_path = f"{base_path}/{args.save_dir}"
 data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-# include_files = set({"tfind"})
+# include_files = set({"wmemchr"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
@@ -68,7 +69,7 @@ def resetEngine(func_name):
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
-    engine.logger.setLevel(logging.DEBUG)
+    engine.logger.setLevel(logging.INFO)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
     engine.setSolver("z3")
     if args.smtTimeout > 0:
@@ -77,11 +78,12 @@ def resetEngine(func_name):
         engine.setSolverTimeOut(args.globalTimeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
-    engine.setBound(4)
+    engine.setLoopBound(args.loopBound)
+    engine.setCallBound(args.callBound)
     engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
 
 def setLogger():
-    logger.setLevel(logging.DEBUG)
+    logger.setLevel(logging.INFO)
     if not os.path.exists(f"{saveDir}"):
         os.makedirs(f"{saveDir}")
     logFile = f"{saveDir}/overall.log"
@@ -110,7 +112,8 @@ def setLogger():
         logger.info("Path compatibility cache (RPC): enabled")
     if args.modelReuse:
         logger.info("Model reuse: enabled")
-    logger.info("Equivalence checking bound: %d", args.bound)
+    logger.info("Equivalence checking loop bound: %d", args.loopBound)
+    logger.info("Equivalence checking call bound: %d", args.callBound)
 
 class CheckStatus(Enum):
     EQUIV = auto()
@@ -254,9 +257,17 @@ if __name__ == "__main__":
         options = sorted(options, key=opt_cmp)
         for opt in options:
             ver_path = os.path.join(func_path, opt)
-            asm_file = os.path.join(ver_path, f"{func_name}.s")
-            if os.path.exists(asm_file):
-                files.append(asm_file)
+            # Try to find either .s (assembly) or .elf (binary) file
+            s_file = os.path.join(ver_path, f"{func_name}.s")
+            elf_file = os.path.join(ver_path, f"{func_name}.elf")
+            if os.path.exists(s_file):
+                target_file = s_file
+            elif os.path.exists(elf_file):
+                target_file = elf_file
+            else:
+                raise FileNotFoundError(f"Neither {s_file} nor {elf_file} exists.")
+            if os.path.exists(target_file):
+                files.append(target_file)
 
         func_res = CheckResultAggregator()
 
