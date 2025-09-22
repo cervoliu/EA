@@ -30,6 +30,7 @@ if __name__ == "__main__":
         engine.enableStackArray()
     if args.specPath:
         engine.setPreCondFile(args.specPath)
+        engine.setPreCondMode()
     if args.perByte:
         engine.setCheckMode(engine.CHECKMODE.PERBYTE)
     engine.check2AsmEquivalence(args.file1, args.file2, cexPath=args.cexPath)

@@ -74,6 +74,13 @@ class symbolic_engine:
         self.logger.info(f"Set precondition file path to {path}.")
         self.preCondFile = path
 
+    def setPreCondMode(self):
+        self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        if self.stackArray:
+            self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
     def setCasePerPath(self, num: int):
         self.logger.info(f"Set case per path to {num}.")
         self.casePerPath = num

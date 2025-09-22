@@ -19,6 +19,8 @@ def transform(ast, ctx: TritonContext):
         return transform_variable(ast, ctx)
     elif astClass == 'number':
         return transform_number(ast, ctx)
+    elif astClass == 'memory':
+        return transform_memory(ast, ctx)
     else:
         raise TypeError(f"{ast}: {astClass} is not a valid ast type")
 
@@ -28,6 +30,19 @@ def transform_binop(ast, ctx: TritonContext):
     binop = ast[1]
     node1 = transform(ast[2], ctx)
     node2 = transform(ast[3], ctx)
+
+    if re.match(t_LT, binop) or re.match(t_GT, binop) or re.match(t_LEQ, binop) or \
+       re.match(t_GEQ, binop) or re.match(t_NEQ, binop) or re.match(t_EQ, binop):
+        size1 = node1.getBitvectorSize()
+        size2 = node2.getBitvectorSize()
+        
+        if size1 != size2:
+            # Extend the smaller node to match the larger one
+            if size1 < size2:
+                node1 = astCtx.zx(size2 - size1, node1)
+            else:
+                node2 = astCtx.zx(size1 - size2, node2)
+
     nodeList = [node1, node2]
     # NOTE: currently we consider the cmp is signed
     if re.match(t_LAND, binop):
@@ -88,6 +103,28 @@ def transform_variable(ast, ctx: TritonContext):
             return ctx.getSymbolicRegister(reg).getAst()
     raise ValueError(f"{ast} is not a valid register name")
 
+def transform_memory(ast, ctx: TritonContext):
+    """
+    ast: ('memory', address_ast, size)
+    """
+    assert isinstance(ast, tuple) and ast[0] == 'memory' and len(ast) == 3
+    # print(ast)
+    
+    # calculate mem addr
+    address_ast = transform(ast[1], ctx)
+    size = ast[2]  # (1, 2, 4, 8)
+    
+    placeholder_address = 0
+    mem_access = MemoryAccess(placeholder_address, size)
+    
+    mem_access.setLeaAst(address_ast)
+
+    mem_node = ctx.getMemoryAst(mem_access)
+    # print(mem_node)
+    # print((ctx.liftToSMT(ctx.newSymbolicExpression(mem_node))))
+    
+    return mem_node
+
 def parse_formula(spec: str, ctx: TritonContext):
     ast = parser.parse(spec)
     astNode = transform(ast, ctx)
@@ -105,11 +142,16 @@ def parse_formula_file(path: str, ctx: TritonContext):
 
 
 if __name__ == "__main__":
-    formula = '(x1 >= (x2 + 64)) && (x0 == 0x12345)'
+    formula = '[x0 + 1].byte > 0 && [x1] == 0 && [x2].word > 0x1234'
     print(formula)
     ast = parser.parse(formula)
     print(ast)
     ctx = TritonContext(ARCH.AARCH64)
+    ctx.setMode(MODE.MEMORY_ARRAY, True)
+    ctx.setMode(MODE.EA_STACK_ARRAY, True)
+    ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+    ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
     blockNames = {"wsp"}
     for reg in ctx.getAllRegisters():
         try:
