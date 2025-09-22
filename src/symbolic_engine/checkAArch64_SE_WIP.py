@@ -79,14 +79,36 @@ class symbolic_engine:
         self.casePerPath = num
 
     def setReturnRegisterName(self, regName):
-        retReg = self.getRegisterByName(regName)
-        if retReg:
-            self.logger.info(f"Set return register to {regName}.")
-            self.retRegName = regName
-        else:
-            self.logger.error(f"Invalid return register name: {regName}. " + 
-                              "Set return register to None (Do not do register equivalence check).")
+        # Extended functionality to process comma-delimited input strings
+        if regName is None or regName.strip() == "":
             self.retRegName = None
+            self.logger.info("Set return register to None (Do not do register equivalence check).")
+            return
+        
+        reg_names = [name.strip() for name in regName.split(',')]
+        valid_registers = []
+        invalid_registers = []
+
+        # Validate each register name in the comma-separated list
+        for name in reg_names:
+            retReg = self.getRegisterByName(name)
+            if retReg:
+                valid_registers.append(name)
+            else:
+                invalid_registers.append(name)
+
+        # Handle validation results
+        if invalid_registers:
+            self.logger.error(f"Invalid return register name(s): {', '.join(invalid_registers)}. " +
+                    "Ignoring invalid registers.")
+    
+        if valid_registers:
+            self.retRegName = valid_registers  # Now store a list instead of single string
+            self.logger.info(f"Set return registers to: {', '.join(valid_registers)}.")
+        else:
+            self.retRegName = None
+            self.logger.error("No valid return registers provided. " +
+                    "Set return register to None (Do not do register equivalence check).")
 
     def setCheckMode(self, checkMode: CHECKMODE):
         assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not a engine.CHECKMODE"
@@ -460,15 +482,26 @@ class symbolic_engine:
         """ return value """
         # path condition
         pathCondition = self.ctx.getPathPredicate()
-        # get return Register
-        retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName)) if self.retRegName else None
-        # get return register expression
-        retReg_expr = retReg.getAst() if retReg else None
+
+        # get return multi registers
+        retRegs_expr = {}
+        if self.retRegName:
+            for reg_name in self.retRegName:
+                reg_obj = self.getRegisterByName(reg_name)
+                if reg_obj:
+                    retReg = self.ctx.getSymbolicRegister(reg_obj)
+                    if retReg:
+                        retRegs_expr[reg_name] = retReg.getAst()
+                    else:
+                        self.logger.debug(f"Register {reg_name}: No symbolic value")
+                else:
+                    self.logger.debug(f"Register {reg_name}: Not found")
+
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            return retReg_expr, memoryAst, pathCondition 
+            return retRegs_expr, memoryAst, pathCondition 
         # process written mem, (addrAst, valueAst) per byte
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
@@ -484,7 +517,7 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         self.logger.debug(f"memoryDict: {memoryDict}")
-        return retReg_expr, memoryDict, pathCondition
+        return retRegs_expr, memoryDict, pathCondition
 
     def regular_model(self, model):
         seed = dict()
@@ -737,23 +770,40 @@ class symbolic_engine:
             else:
                 register1 = result1
                 register2 = result2
+
             # endif
             # self.logger.debug(f"Result 1: {result1}")
             # self.logger.debug(f"Result 2: {result2}")
             for res1 in register1:
                 for res2 in register2:
-                    res1Value, _, pathCond1 = res1
-                    res2Value, _, pathCond2 = res2
-                    # (preCond && path1 && path2) && (resV1 != resV2)
-                    # constraint = ast.land([res1Value != res2Value, ast.land([pathCond1, pathCond2] + self.preCond)] )
-                    constraint = ast.land([res1Value != res2Value, pathCond1, pathCond2] + self.preCond)
-                    # constraint = (not (pathCond1 and pathCond2)) or ()
+                    res1Regs, _, pathCond1 = res1
+                    res2Regs, _, pathCond2 = res2
+    
+                    # create all inequality constraints
+                    reg_inequality_constraints = []
+                    for reg_name in self.retRegName:
+                        if reg_name in res1Regs and reg_name in res2Regs:
+                            reg_inequality_constraints.append(res1Regs[reg_name] != res2Regs[reg_name])
+    
+                    if not reg_inequality_constraints:
+                        continue
+        
+                    if len(reg_inequality_constraints) == 1:
+                        any_reg_inequal = reg_inequality_constraints[0]
+                    else:
+                        any_reg_inequal = ast.lor(reg_inequality_constraints)
+    
+                    self.logger.debug(f"reg inequal expr: {any_reg_inequal}")
+                    constraint = ast.land([
+                        any_reg_inequal,
+                        pathCond1,
+                        pathCond2,
+                    ] + self.preCond)
+
                     res, model = solve(constraint)
                     if res:
-                        self.logger.info("RESULT: Register Inequivalence.")
+                        self.logger.info("RESULT: Registers Inequivalence.")
                         return False, model
-                # endfor
-            # endfor
         else:
             self.logger.info("Skip register equivalence check since return register is set to None.")
         
