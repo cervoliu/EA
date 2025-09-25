@@ -55,5 +55,16 @@ class TestSpec(unittest.TestCase):
         self.engine.disableStackArray()
         self.engine.clearPreCondFile()
 
+    def test_memory_spec(self):
+        self.engine.enableStackArray()
+        specPath = f"{self.specDir}/mem_eq_1.spec"
+        self.engine.setPreCondFile(specPath)
+        asmFile1 = f"{self.specDir}/mem1.s"
+        asmFile2 = f"{self.specDir}/mem2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertTrue(equality)
+        self.engine.disableStackArray()
+        self.engine.clearPreCondFile()
+
 if __name__ == "__main__":
     unittest.main()

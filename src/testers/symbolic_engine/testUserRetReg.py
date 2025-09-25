@@ -43,6 +43,20 @@ class TestUserRetReg(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, True)
 
+    def test_Eq4(self):
+        self.engine.setReturnRegisterName('x0,x1')
+        asmFile1 = f"{self.inEqDir}/multi_reg.s"
+        asmFile2 = f"{self.inEqDir}/multi_reg2.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
+    def test_Eq4(self):
+        self.engine.setReturnRegisterName('x0')
+        asmFile1 = f"{self.inEqDir}/multi_reg.s"
+        asmFile2 = f"{self.inEqDir}/multi_reg1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, True)
+
     def test_inEq1(self):
         self.engine.setReturnRegisterName('x0')
         asmFile1 = f"{self.inEqDir}/p7.s"
@@ -54,6 +68,13 @@ class TestUserRetReg(unittest.TestCase):
         self.engine.setReturnRegisterName('x0')
         asmFile1 = f"{self.inEqDir}/p23.s"
         asmFile2 = f"{self.inEqDir}/p23_del1.s"
+        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+        self.assertEqual(equality, False)
+
+    def test_inEq3(self):
+        self.engine.setReturnRegisterName('x0, x1')
+        asmFile1 = f"{self.inEqDir}/multi_reg.s"
+        asmFile2 = f"{self.inEqDir}/multi_reg1.s"
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
