@@ -3,6 +3,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description='Asm equivalence checker.')
 
+# engine
 parser.add_argument('--loopBound', '-lb', type=int, default=4, help='loop unrolling bound (default: 4)')
 parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling stack bound (default: 4)')
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
@@ -17,10 +18,13 @@ parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose 
 parser.add_argument('--cexPath', '-cp', type=str, help='The path for counterexample file (json format)')
 parser.add_argument('--specPath', '-sp', type=str, help='The path for specification file')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
+parser.add_argument('--entryFunc', '-ef', type=str, help='The entry function name for ELF file.')
+# simplify
+parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
+# cache
 parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off).')
 parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
 parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
-parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
 parser.add_argument('--EquivalentPathCache', '-epc', action='store_true', help='Enable equivalent path projection cache. (default off).')
 parser.add_argument('--InequivalentPathCache', '-ipc', action='store_true', help='Enable inequivalent path projection cache. (default off).')
 parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
@@ -38,6 +42,7 @@ if __name__ == "__main__":
                              directByte=args.directByte,
                              retReg=args.retReg,
                              verbose=not args.quiet,
+                             entryFunc=args.entryFunc,
                              useTrivialCache=args.trivialCache,
                              useRedundantCache=args.redundantCache,
                              useUnsatCoreCache=args.unsatCoreCache,

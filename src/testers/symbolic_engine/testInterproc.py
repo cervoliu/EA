@@ -1,4 +1,4 @@
-from checkAArch64_SE_WIP import symbolic_engine
+from checkX86_64 import symbolic_engine
 
 #!/usr/bin/env python3
 # coding: utf-8

@@ -16,7 +16,6 @@ DEF_STACK_MODEL_PREFIX = "defStack"
 
 ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 
-_ctx = TritonContext(ARCH.AARCH64)
 
 logging.basicConfig(level=logging.INFO,
                     format='%(asctime)s [%(levelname)s] %(message)s')

@@ -1,12 +1,12 @@
 # 编译器与工具链
-CC = aarch64-linux-gnu-gcc
-LD = aarch64-linux-gnu-ld
-AR = aarch64-linux-gnu-ar
-NM = aarch64-linux-gnu-nm
-OBJDUMP = aarch64-linux-gnu-objdump
+CC = gcc
+LD = ld
+AR = ar
+NM = nm
+OBJDUMP = objdump
 
 # 编译参数
-CFLAGS = -march=armv8.2-a -Iinclude -ffunction-sections -fdata-sections -fPIC
+CFLAGS = -Iinclude -ffunction-sections -fdata-sections -fPIC -fomit-frame-pointer
 LDFLAGS = --gc-sections
 
 SRC := $(wildcard src/*.c)
