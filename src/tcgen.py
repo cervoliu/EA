@@ -30,4 +30,5 @@ if __name__ == "__main__":
         engine.enableStackArray()
     if args.specPath:
         engine.setPreCondFile(args.specPath)
+        engine.setPreCondMode()
     engine.symbolicExecution(args.file, tc_path=args.cexPath)

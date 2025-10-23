@@ -34,7 +34,8 @@ from ply.yacc import yacc
 # All tokens must be named in advance.
 tokens = ( 'PLUS', 'MINUS', 'TIMES', 'DIVIDE', 'LPAREN', 'RPAREN',
            'NAME', 'HEXNUMBER', 'NUMBER', 'LT', 'GT', 'LEQ', 'GEQ', 'EQ', 'NEQ',
-           'NEG', 'LAND', 'LOR')
+           'NEG', 'LAND', 'LOR',
+           'LBRACKET', 'RBRACKET', 'SIZE_KEYWORD', 'DOT')
 
 # Ignored characters
 t_ignore = ' \t'
@@ -58,8 +59,18 @@ t_NEG = r'!'
 t_LAND = r'\&\&'
 t_LOR = r'\|\|'
 
+t_LBRACKET = r'\['
+t_RBRACKET = r'\]'
+t_DOT = r'\.'
+
 # A function can be used if there is an associated action.
 # Write the matching regex in the docstring.
+
+def t_SIZE_KEYWORD(t):
+    r'(byte|word|dword|qword)'
+    size_map = {'byte': 1, 'word': 2, 'dword': 4, 'qword': 8}
+    t.value = size_map[t.value]
+    return t
 
 def t_HEXNUMBER(t):
     r'[0][xX][0-9a-fA-F]+'
@@ -169,6 +180,33 @@ def p_factor_grouped(p):
     # p[0] = ('grouped', p[2])
     p[0] = p[2]
 
+
+def p_factor_memory(p):
+    '''
+    factor : LBRACKET expression RBRACKET
+           | LBRACKET expression RBRACKET DOT SIZE_KEYWORD
+           | LBRACKET expression PLUS expression RBRACKET
+           | LBRACKET expression PLUS expression RBRACKET DOT SIZE_KEYWORD
+           | LBRACKET expression MINUS expression RBRACKET
+           | LBRACKET expression MINUS expression RBRACKET DOT SIZE_KEYWORD
+    '''
+    # [expr]
+    if len(p) == 4:
+        p[0] = ('memory', p[2], 4)
+    
+    # [expr].size
+    elif len(p) == 6:
+        p[0] = ('memory', p[2], p[5])
+    
+    # [expr + expr] or [expr - expr]
+    elif len(p) == 5:
+        p[0] = ('memory', ('binop', p[3], p[2], p[4]), 4)
+    
+    # [expr + expr].size or [expr - expr].size
+    else:  # len(p) == 8
+        p[0] = ('memory', ('binop', p[3], p[2], p[4]), p[7])
+
+ 
 def p_error(p):
     print(f'Syntax error at {p.value if p else p!r}')
 
@@ -184,3 +222,17 @@ if __name__ == "__main__":
     ast = parser.parse('(x1 >= (x2 + 64)) && (x0 == 0x12345)')
     # ast = parser.parse('x0 = 0x12345')
     print(ast)
+    test_cases = [
+        '[x0] < 5',
+        '[x0].byte < 5',
+        '[x1 + 4] < 5',
+        '[x0 + 16].word < 5',
+        '[x0 - 8].word < 5',
+    ]
+    
+    for test in test_cases:
+        try:
+            ast = parser.parse(test)
+            print(f"{test} -> {ast}")
+        except Exception as e:
+            print(f"Error parsing {test}: {e}")

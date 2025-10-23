@@ -8,6 +8,9 @@ lexer = lex()
 # Build the parser
 parser = yacc(write_tables=False, debug=False)
 
+def strict_match(pattern, string):
+    return re.fullmatch(pattern, string) is not None
+
 def transform(ast, ctx: TritonContext):
     assert isinstance(ast, tuple), f"{ast} is not a valid ast"
     astClass = ast[0]
@@ -30,29 +33,30 @@ def transform_binop(ast, ctx: TritonContext):
     node2 = transform(ast[3], ctx)
     nodeList = [node1, node2]
     # NOTE: currently we consider the cmp is signed
-    if re.match(t_LAND, binop):
+
+    if strict_match(t_LAND, binop):
         return astCtx.land(nodeList)
-    elif re.match(t_LOR, binop):
+    elif strict_match(t_LOR, binop):
         return astCtx.lor(nodeList)
-    elif re.match(t_LT, binop):
+    elif strict_match(t_LT, binop):
         return astCtx.bvslt(node1, node2)
-    elif re.match(t_GT, binop):
+    elif strict_match(t_GT, binop):
         return astCtx.bvsgt(node1, node2)
-    elif re.match(t_LEQ, binop):
+    elif strict_match(t_LEQ, binop):
         return astCtx.bvsle(node1, node2)
-    elif re.match(t_GEQ, binop):
+    elif strict_match(t_GEQ, binop):
         return astCtx.bvsge(node1, node2)
-    elif re.match(t_NEQ, binop):
+    elif strict_match(t_NEQ, binop):
         return astCtx.lnot(astCtx.equal(node1, node2))
-    elif re.match(t_EQ, binop):
+    elif strict_match(t_EQ, binop):
         return astCtx.equal(node1, node2)
-    elif re.match(t_PLUS, binop):
+    elif strict_match(t_PLUS, binop):
         return astCtx.bvadd(node1, node2)
-    elif re.match(t_MINUS, binop):
+    elif strict_match(t_MINUS, binop):
         return astCtx.bvadd(node1, astCtx.bvneg(node2))
-    elif re.match(t_TIMES, binop):
+    elif strict_match(t_TIMES, binop):
         return astCtx.bvmul(node1, node2)
-    elif re.match(t_DIVIDE, binop):
+    elif strict_match(t_DIVIDE, binop):
         return astCtx.bvsdiv(node1, node2)
     else:
         raise TypeError(f"{ast} is not a valid binop node")
@@ -62,11 +66,11 @@ def transform_unary(ast, ctx: TritonContext):
     astCtx = ctx.getAstContext()
     unaryOp = ast[1]
     node = transform(ast[2], ctx)
-    if re.match(t_PLUS, unaryOp):
+    if strict_match(t_PLUS, unaryOp):
         return node
-    elif re.match(t_MINUS, unaryOp):
+    elif strict_match(t_MINUS, unaryOp):
         return astCtx.bvneg(node)
-    elif re.match(t_NEG, unaryOp):
+    elif strict_match(t_NEG, unaryOp):
         return astCtx.lnot(node)
     else:
         raise ValueError(f"{ast} is not a valid unary node")
@@ -102,26 +106,3 @@ def parse_formula_file(path: str, ctx: TritonContext):
                 astNode = parse_formula(line, ctx)
                 astNodes.append(astNode)
     return astNodes
-
-
-if __name__ == "__main__":
-    formula = '(x1 >= (x2 + 64)) && (x0 == 0x12345)'
-    print(formula)
-    ast = parser.parse(formula)
-    print(ast)
-    ctx = TritonContext(ARCH.AARCH64)
-    blockNames = {"wsp"}
-    for reg in ctx.getAllRegisters():
-        try:
-            if reg.getName() not in blockNames:
-                ctx.symbolizeRegister(reg, reg.getName())
-        except TypeError as e:
-            # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
-            pass
-        # end try
-    astNode = transform(ast, ctx)
-    print(astNode)
-    astNode = parse_formula(formula, ctx)
-    print(astNode)
-    astNode = parse_formula_file("data/stackTests/spec/nocross.spec", ctx)
-    print(astNode)
