@@ -25,12 +25,46 @@ def transform(ast, ctx: TritonContext):
     else:
         raise TypeError(f"{ast}: {astClass} is not a valid ast type")
 
+def transform_memory(ast, ctx: TritonContext):
+    """
+    ast: ('memory', address_ast, size)
+    """
+    assert isinstance(ast, tuple) and ast[0] == 'memory' and len(ast) == 3
+    # print(ast)
+    
+    # calculate mem addr
+    address_ast = transform(ast[1], ctx)
+    size = ast[2]  # (1, 2, 4, 8)
+    
+    placeholder_address = 0
+    mem_access = MemoryAccess(placeholder_address, size)
+    
+    mem_access.setLeaAst(address_ast)
+
+    mem_node = ctx.getMemoryAst(mem_access)
+    # print(mem_node)
+    # print((ctx.liftToSMT(ctx.newSymbolicExpression(mem_node))))
+    
+    return mem_node
+
 def transform_binop(ast, ctx: TritonContext):
     assert isinstance(ast, tuple) and len(ast) == 4, f"{ast} is not a binary node"
     astCtx = ctx.getAstContext()
     binop = ast[1]
     node1 = transform(ast[2], ctx)
     node2 = transform(ast[3], ctx)
+
+    if strict_match(t_LT, binop) or strict_match(t_GT, binop) or strict_match(t_LEQ, binop) or \
+       strict_match(t_GEQ, binop) or strict_match(t_NEQ, binop) or strict_match(t_EQ, binop):
+        size1 = node1.getBitvectorSize()
+        size2 = node2.getBitvectorSize()
+        
+        if size1 != size2:
+            # Extend the smaller node to match the larger one
+            if size1 < size2:
+                node1 = astCtx.zx(size2 - size1, node1)
+            else:
+                node2 = astCtx.zx(size1 - size2, node2)
     nodeList = [node1, node2]
     # NOTE: currently we consider the cmp is signed
 
@@ -106,3 +140,31 @@ def parse_formula_file(path: str, ctx: TritonContext):
                 astNode = parse_formula(line, ctx)
                 astNodes.append(astNode)
     return astNodes
+
+
+if __name__ == "__main__":
+    formula = '[x0 + 1].byte > 0 && [x1] == 0 && [x2].word > 0x1234'
+    print(formula)
+    ast = parser.parse(formula)
+    print(ast)
+    ctx = TritonContext(ARCH.AARCH64)
+    ctx.setMode(MODE.MEMORY_ARRAY, True)
+    ctx.setMode(MODE.EA_STACK_ARRAY, True)
+    ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+    ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
+    blockNames = {"wsp"}
+    for reg in ctx.getAllRegisters():
+        try:
+            if reg.getName() not in blockNames:
+                ctx.symbolizeRegister(reg, reg.getName())
+        except TypeError as e:
+            # print(f"Warning: No symbolic value for {reg.getName()} since it is immutable.")
+            pass
+        # end try
+    astNode = transform(ast, ctx)
+    print(astNode)
+    astNode = parse_formula(formula, ctx)
+    print(astNode)
+    astNode = parse_formula_file("data/stackTests/spec/nocross.spec", ctx)
+    print(astNode)
