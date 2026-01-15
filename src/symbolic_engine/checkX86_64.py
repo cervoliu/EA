@@ -8,7 +8,6 @@ from setCache import SetCache
 from pathCache import PathCache
 from modelCache import ModelCache
 import logging
-import time
 import os
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte, DEF_TEXT_ADDR
@@ -1083,6 +1082,104 @@ class symbolic_engine:
             return constraint[0]
         else:
             return ast.land(constraint)
+
+    def intervalConstraint(self, model: Dict[int, SolverModel]):
+        """
+        Convert the model to interval constraints for generalization.
+        """
+
+        delta = [0, 1, 2, 3, 4, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
+        constraint = []
+
+        ast = self.ctx.getAstContext()
+
+        # set const array by default mem/stack value
+        defaultMemVal, defaultStackVal = 0, 0
+        memFlag, stackFlag = False, False
+        REGSIZE = self.ctx.getGprBitSize()
+        for _, assign in model.items():
+            k = assign.getVariable()
+            v = assign.getValue()
+            if k.getAlias().startswith(DEF_MEM_MODEL_PREFIX): # default memory value
+                defaultMemVal = v
+                memFlag = True
+            elif k.getAlias().startswith(DEF_STACK_MODEL_PREFIX): # default stack value
+                defaultStackVal = v
+                stackFlag = True
+            elif k.getAlias().startswith(MEM_MODEL_PREFIX): # memory
+                memFlag = True
+            elif k.getAlias().startswith(STACK_MODEL_PREFIX): # stack
+                stackFlag = True
+
+        if memFlag:
+            memVal = ast.constarray(REGSIZE, defaultMemVal, "memVal" + str(defaultMemVal))
+        if self.stackArray and stackFlag:
+            stackVal = ast.constarray(REGSIZE, defaultStackVal, "stackVal" + str(defaultStackVal))
+
+        for id, assign in model.items():
+            # print(f"id: {id}, assign: {assign}")
+            k = assign.getVariable()
+            v = assign.getValue()
+            # print(f"k: {k}, v: {v}")
+            # print(f"alias: {k.getAlias()}, name: {k.getName()}, type: {k.getType()}")
+
+            if k.getType() == SYMBOLIC.REGISTER_VARIABLE:
+                regName, w = k.getAlias(), k.getBitSize()
+                # print(f"reg: {regName}")
+                regVar = self.ctx.getSymbolicVariable(regName)
+                regAst = ast.variable(regVar)
+
+                for i in range(1, len(delta)):
+                    lst = ast.bv(v + delta[i - 1], w)
+                    cur = ast.bv(v + delta[i], w)
+                    interval = ast.land([ast.bvsgt(regAst, lst), ast.bvsle(regAst, cur)])
+                    constraint.append(ast.lnot(interval))
+
+                    lst = ast.bv(v - delta[i - 1], w)
+                    cur = ast.bv(v - delta[i], w)
+                    interval = ast.land([ast.bvslt(regAst, lst), ast.bvsge(regAst, cur)])
+                    constraint.append(ast.lnot(interval))
+                
+                constraint.append(ast.bvsge(regAst, ast.bv(v - delta[-1], w)))
+                constraint.append(ast.bvsle(regAst, ast.bv(v + delta[-1], w)))
+
+            elif k.getType() == SYMBOLIC.MEMORY_VARIABLE:
+                if k.getAlias().startswith(MEM_MODEL_PREFIX): # memory
+                    addr = k.getOrigin()
+                    width = k.getBitSize()
+                    # print(f"addr: {addr}, width: {width}")
+                    memVal = ast.store(memVal, addr, ast.bv(v, width))
+                elif k.getAlias().startswith(STACK_MODEL_PREFIX): # stack
+                    addr = int(k.getAlias().replace(STACK_MODEL_PREFIX, "0x"), base=16) # k.getOrigin() not work for stack
+                    width = k.getBitSize()
+                    # print(f"addr: {addr}, width: {width}")
+                    stackVal = ast.store(stackVal, addr, ast.bv(v, width))
+
+        if memFlag:
+            # the id of the original memory variable is 0.
+            memAst = self.ctx.getSymbolicExpression(0).getAst()
+            constraint.append(ast.equal(memAst, memVal))
+
+        if self.stackArray and stackFlag:
+            # the id of the original stack variable is 1.
+            stackAst = self.ctx.getSymbolicExpression(1).getAst()
+            constraint.append(ast.equal(stackAst, stackVal))
+
+        return constraint
+
+    def intervalGeneralize(self, intervalConstraint: List[AstNode], F: AstNode) -> AstNode:
+        """
+        Generalize the model constraint using interval constraints.
+        """
+        constraint = intervalConstraint + [self.ctx.getAstContext().lnot(F)]
+        core, status, solvingTime = self.ctx.getUnsatCore(constraint, status=True, timeout=self.solverTimeout)
+        if status == SOLVER_STATE.TIMEOUT:
+            raise TimeoutError(f"Timeout {solvingTime}ms for model generalization.")
+        elif status == SOLVER_STATE.SAT:
+            raise RuntimeError(f"Input model is not a model of input formula.")
+        elif status == SOLVER_STATE.UNSAT:
+            newList = [intervalConstraint[i] for i in core if i < len(intervalConstraint)]
+            return self.ctx.getAstContext().land(newList)
     
     def weakerModel(self, mc: AstNode, F: AstNode) -> AstNode:
         """
@@ -1277,9 +1374,10 @@ class symbolic_engine:
                     if res:
                         self.logger.info("RESULT: Register Inequivalence.")
                         if self.modelReuse and model != {}:
-                            modelConstraint = self.modelToConstraint(model)
+                            modelConstraint = self.intervalConstraint(model)
+                            # modelConstraint = self.modelToConstraint(model)
                             if self.modelGeneralize:
-                                modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, reg1 != reg2]))
+                                modelConstraint = self.intervalGeneralize(modelConstraint, ast.land([pc2, pc1, reg1 != reg2]))
                             self.regModelCache.add(id, modelConstraint)
                         if self.useIPC:
                             self.ineqPathRegCache.put(pcList2, reg2hash)
@@ -1299,9 +1397,10 @@ class symbolic_engine:
                     if res:
                         self.logger.info("RESULT: Memory Inequivalence.")
                         if self.modelReuse and model != {}:
-                            modelConstraint = self.modelToConstraint(model)
+                            modelConstraint = self.intervalConstraint(model)
+                            # modelConstraint = self.modelToConstraint(model)
                             if self.modelGeneralize:
-                                modelConstraint = self.weakerModel(modelConstraint, ast.land([pc2, pc1, mem1 != mem2]))
+                                modelConstraint = self.intervalGeneralize(modelConstraint, ast.land([pc2, pc1, mem1 != mem2]))
                             self.memModelCache.add(id, modelConstraint)
                         if self.useIPC:
                             self.ineqPathMemCache.put(pcList2, mem2hash)
