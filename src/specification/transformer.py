@@ -22,6 +22,8 @@ def transform(ast, ctx: TritonContext):
         return transform_variable(ast, ctx)
     elif astClass == 'number':
         return transform_number(ast, ctx)
+    elif astClass == 'memory':
+        return transform_memory(ast, ctx)
     else:
         raise TypeError(f"{ast}: {astClass} is not a valid ast type")
 
@@ -140,7 +142,6 @@ def parse_formula_file(path: str, ctx: TritonContext):
                 astNode = parse_formula(line, ctx)
                 astNodes.append(astNode)
     return astNodes
-
 
 if __name__ == "__main__":
     formula = '[x0 + 1].byte > 0 && [x1] == 0 && [x2].word > 0x1234'

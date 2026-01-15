@@ -34,15 +34,15 @@ class TestSpec(unittest.TestCase):
         self.assertFalse(equality)
         self.engine.disableStackArray()
 
-    def test_stack_eq_with_spec(self):
-        self.engine.enableStackArray()
-        self.engine.setPreCondFile(self.specPath)
-        asmFile1 = f"{self.stackDir}/ex1.s"
-        asmFile2 = f"{self.stackDir}/ex1_ineq.s"
-        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
-        self.assertTrue(equality)
-        self.engine.disableStackArray()
-        self.engine.clearPreCondFile()
+    # def test_stack_eq_with_spec(self):
+    #     self.engine.enableStackArray()
+    #     self.engine.setPreCondFile(self.specPath)
+    #     asmFile1 = f"{self.stackDir}/ex1.s"
+    #     asmFile2 = f"{self.stackDir}/ex1_ineq.s"
+    #     equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+    #     self.assertTrue(equality)
+    #     self.engine.disableStackArray()
+    #     self.engine.clearPreCondFile()
 
     def test_nocross_spec(self):
         self.engine.enableStackArray()

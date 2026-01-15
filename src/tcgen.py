@@ -1,4 +1,4 @@
-from checkAArch64_SE_WIP import symbolic_engine
+from checkX86_64 import symbolic_engine
 import argparse
 
 parser = argparse.ArgumentParser(description='Asm test case generator.')

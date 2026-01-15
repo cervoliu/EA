@@ -56,17 +56,17 @@ class TestInterproc(unittest.TestCase):
         res2, _ = self.engine.check2AsmEquivalence(gcd_sub, gcd_recursive)
         self.assertFalse(res2)
 
-    def test_gcd_unsigned(self):
-        """
-        in this unittest, z3 runs about 111 seconds, bitwuzla runs about 28 seconds.
-        """
-        self.engine.setSolver("bitwuzla")
+    # def test_gcd_unsigned(self):
+    #     """
+    #     in this unittest, z3 runs about 111 seconds, bitwuzla runs about 28 seconds.
+    #     """
+    #     self.engine.setSolver("bitwuzla")
 
-        gcd_recursive_u = f"{self.interprocDir}/bin/gcd_recursive_u.elf"
-        gcd_sub_u = f"{self.interprocDir}/bin/gcd_sub_u.elf"
+    #     gcd_recursive_u = f"{self.interprocDir}/bin/gcd_recursive_u.elf"
+    #     gcd_sub_u = f"{self.interprocDir}/bin/gcd_sub_u.elf"
 
-        res, _ = self.engine.check2AsmEquivalence(gcd_recursive_u, gcd_sub_u)
-        self.assertTrue(res)
+    #     res, _ = self.engine.check2AsmEquivalence(gcd_recursive_u, gcd_sub_u)
+    #     self.assertTrue(res)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,45 +1,38 @@
-from checkAArch64_SE_WIP import symbolic_engine
+from checkX86_64 import symbolic_engine
 import os
 import logging
 import time
 import sys
 from func_timeout import func_timeout, FunctionTimedOut
-from enum import Enum, auto
+from checkResult import CheckResult, CheckResultAggregator, CheckStatus
+from cache.cacheParams import parser as cache_parser
 import argparse
 
 parser = argparse.ArgumentParser(description='Experiment settings.')
 
 parser.add_argument('--loopBound', '-lb', type=int, default=4, help='Equivalence checking loop bound (default: 4)')
 parser.add_argument('--callBound', '-cb', type=int, default=4, help='Equivalence checking call bound (default: 4)')
-parser.add_argument('--globalTimeout', '-gt', type=int, default=60, help='Global timeout in seconds (default: 60)')
+parser.add_argument('--globalTimeout', '-gt', type=int, default=10, help='Global timeout in seconds (default: 60)')
 parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
 parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
-parser.add_argument('--trivialCache', '-tc', action='store_true', help='Enable trivial cache. (default off).')
-parser.add_argument('--redundantCache', '-rc', action='store_true', help='Enable redundant cache. (default off).')
-parser.add_argument('--unsatCoreCache', '-uc', action='store_true', help='Enable unsat core cache. (default off).')
 parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
-parser.add_argument('--EquivalentPathCache', '-epc', action='store_true', help='Enable equivalent path cache. (default off).')
-parser.add_argument('--InequivalentPathCache', '-ipc', action='store_true', help='Enable inequivalent path cache. (default off).')
 parser.add_argument('--logSuffix', '-ls', type=str, default='', help='Suffix to append to the log directory by timestamp.')
 parser.add_argument('--logName', '-n', type=str, help='Name of the log directory')
 parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
-parser.add_argument('--RUCCache', '-ruc', action='store_true', help='Enable unsat core cache for redundant check. (default off).')
-parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path compatibility cache. (default off).')
 parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
 parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
-parser.add_argument('--modelReuse', '-mr', action='store_true', help='Reuse inequivalence model. (default off)')
-parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enable model generalization. (default off)')
 
 args = parser.parse_args()
+cache_args = cache_parser.parse_args()
 
-base_path = "/home/cervol/EA-paper"
+base_path = "/home/cervol/EA_x86"
 save_path = f"{base_path}/{args.save_dir}"
 data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-# include_files = set({"wmemchr"})
+include_files = set({"wmemchr"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
@@ -56,16 +49,16 @@ engine: symbolic_engine = None
 def resetEngine(func_name):
     global engine
     engine = symbolic_engine(logger_name=func_name,
-                             useTrivialCache=args.trivialCache,
-                             useRedundantCache=args.redundantCache,
-                             useUnsatCoreCache=args.unsatCoreCache,
+                             useTrivialCache=cache_args.trivialCache,
+                             useRedundantCache=cache_args.redundantCache,
+                             useUnsatCoreCache=cache_args.unsatCoreCache,
                              useSimplify=not args.disableSimplify,
-                             useEPC=args.EquivalentPathCache,
-                             useIPC=args.InequivalentPathCache,
-                             useRUC=args.RUCCache,
-                             useRPC=args.RPCache,
-                             modelReuse=args.modelReuse,
-                             modelGeneralize=args.modelGeneralize,)
+                             useEPC=cache_args.EquivalentPathCache,
+                             useIPC=cache_args.InequivalentPathCache,
+                             useRUC=cache_args.RUCCache,
+                             useRPC=cache_args.RPCache,
+                             modelReuse=cache_args.modelReuse,
+                             modelGeneralize=cache_args.modelGeneralize,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -94,109 +87,28 @@ def setLogger():
 
     logger.info("Global timeout: %d seconds", args.globalTimeout)
     logger.info("Data: %s", data_path)
-    if args.trivialCache:
+    if cache_args.trivialCache:
         logger.info("Trivial cache: enabled")
-    if args.redundantCache:
+    if cache_args.redundantCache:
         logger.info("Redundant cache: enabled")
-    if args.unsatCoreCache:
+    if cache_args.unsatCoreCache:
         logger.info("Unsat core cache: enabled")
     if not args.disableSimplify:
         logger.info("Simplify: enabled")
-    if args.EquivalentPathCache:
+    if cache_args.EquivalentPathCache:
         logger.info("Equivalent path cache: enabled")
-    if args.InequivalentPathCache:
+    if cache_args.InequivalentPathCache:
         logger.info("Inequivalent path cache: enabled")
-    if args.RUCCache:
+    if cache_args.RUCCache:
         logger.info("Unsat core cache for redundant check (RUC): enabled")
-    if args.RPCache:
+    if cache_args.RPCache:
         logger.info("Path compatibility cache (RPC): enabled")
-    if args.modelReuse:
+    if cache_args.modelReuse:
         logger.info("Model reuse: enabled")
+    if cache_args.modelGeneralize:
+        logger.info("Model generalize: enabled")
     logger.info("Equivalence checking loop bound: %d", args.loopBound)
     logger.info("Equivalence checking call bound: %d", args.callBound)
-
-class CheckStatus(Enum):
-    EQUIV = auto()
-    INEQUIV = auto()
-    TIMEOUT = auto()
-    ERROR = auto()
-class CheckResult:
-    def __init__(self, status: CheckStatus,
-                 runtime: float = 0.0,
-                 solvertime: float = 0.0,
-                 solvercalls: int = 0,
-                 simptime: float = 0.0,
-                 simpcalls: int = 0,
-                 message: str = ""):
-        self.status = status
-        self.runtime = runtime
-        self.solvertime = solvertime
-        self.solvercalls = solvercalls
-        self.simptime = simptime
-        self.simpcalls = simpcalls
-        self.message = message
-
-    def __str__(self):
-        if self.status == CheckStatus.TIMEOUT:
-            return f"Result: TIMEOUT: {self.message}"
-        elif self.status == CheckStatus.ERROR:
-            return f"Result: ERROR: {self.message}"
-        else:
-            return  f"Result: status={self.status.name}\n" + \
-                    f"runtime={self.runtime}\n" + \
-                    f"solvertime={self.solvertime}\n" + \
-                    f"solvercalls={self.solvercalls}\n" + \
-                    f"simptime={self.simptime}\n" + \
-                    f"simpcalls={self.simpcalls}\n"
-        
-class CheckResultAggregator:
-    def __init__(self):
-        self.counts = {status: 0 for status in CheckStatus}
-        self.runtimes = []
-        self.solvertimes = []
-        self.solvercalls = 0
-        self.simptimes = []
-        self.simpcalls = 0
-
-    def add(self, result: CheckResult):
-        self.counts[result.status] += 1
-        # Only collect runtime for equivalence checks that completed successfully.
-        if result.status in (CheckStatus.EQUIV, CheckStatus.INEQUIV):
-            self.runtimes.append(result.runtime)
-            self.solvertimes.append(result.solvertime)
-            self.solvercalls += result.solvercalls
-            self.simptimes.append(result.simptime)
-            self.simpcalls += result.simpcalls
-
-    def stats(self, timelist: list):
-        n = len(timelist)
-        if n == 0:
-            return {
-                "total": 0,
-                "mean": 0,
-                "median": 0,
-                "min": 0,
-                "max": 0,
-            }
-        return {
-            "total": sum(timelist),
-            "mean": sum(timelist) / n,
-            "median" : sorted(timelist)[n // 2],
-            "min": min(timelist),
-            "max": max(timelist),
-        }
-
-    def __str__(self):
-        countTable = {status.name: count for status, count in self.counts.items()}
-        return f"Counts: {countTable}\n" + \
-               f"Runtimes: {self.runtimes}\n" + \
-               f"Runtime Stats: {self.stats(self.runtimes)}\n" + \
-               f"Solver times: {self.solvertimes}\n" + \
-               f"Solver time Stats: {self.stats(self.solvertimes)}\n" + \
-               f"Total solver calls: {self.solvercalls}\n" + \
-               f"Simp times: {self.simptimes}\n" + \
-               f"Simp time Stats: {self.stats(self.simptimes)}\n" + \
-               f"Total simp calls: {self.simpcalls}\n"
 
 def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
     """Wrapper to run the equivalence check."""
@@ -248,9 +160,9 @@ if __name__ == "__main__":
         def opt_cmp(opt: str):
             if opt.isdigit():
                 return int(opt)
-            if opt.startswith("gcc_o"):
+            if opt.startswith("gcc-O"):
                 return int(opt[-1])
-            if opt.startswith("clang_o"):
+            if opt.startswith("clang-O"):
                 return 4 + int(opt[-1])
             raise ValueError(f"Unexpected option: {opt}")
 

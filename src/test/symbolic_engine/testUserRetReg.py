@@ -71,12 +71,12 @@ class TestUserRetReg(unittest.TestCase):
         equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
         self.assertEqual(equality, False)
 
-    def test_inEq3(self):
-        self.engine.setReturnRegisterName('x0, x1')
-        asmFile1 = f"{self.inEqDir}/multi_reg.s"
-        asmFile2 = f"{self.inEqDir}/multi_reg1.s"
-        equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
-        self.assertEqual(equality, False)
+    # def test_inEq3(self):
+    #     self.engine.setReturnRegisterName('x0, x1')
+    #     asmFile1 = f"{self.inEqDir}/multi_reg.s"
+    #     asmFile2 = f"{self.inEqDir}/multi_reg1.s"
+    #     equality, _ = self.engine.check2AsmEquivalence(asmFile1, asmFile2)
+    #     self.assertEqual(equality, False)
 
 if __name__ == "__main__":
     unittest.main()

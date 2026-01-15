@@ -8,7 +8,6 @@ from setCache import SetCache
 from pathCache import PathCache
 from modelCache import ModelCache
 import logging
-import time
 import os
 import sys
 from asm2byte import asmFile2Byte, asmStr2Byte, DEF_TEXT_ADDR
@@ -173,36 +172,14 @@ class symbolic_engine:
         self.casePerPath = num
 
     def setReturnRegisterName(self, regName):
-        # Extended functionality to process comma-delimited input strings
-        if regName is None or regName.strip() == "":
-            self.retRegName = None
-            self.logger.info("Set return register to None (Do not do register equivalence check).")
-            return
-        
-        reg_names = [name.strip() for name in regName.split(',')]
-        valid_registers = []
-        invalid_registers = []
-
-        # Validate each register name in the comma-separated list
-        for name in reg_names:
-            retReg = self.getRegisterByName(name)
-            if retReg:
-                valid_registers.append(name)
-            else:
-                invalid_registers.append(name)
-
-        # Handle validation results
-        if invalid_registers:
-            self.logger.error(f"Invalid return register name(s): {', '.join(invalid_registers)}. " +
-                    "Ignoring invalid registers.")
-    
-        if valid_registers:
-            self.retRegName = valid_registers  # Now store a list instead of single string
-            self.logger.info(f"Set return registers to: {', '.join(valid_registers)}.")
+        retReg = self.getRegisterByName(regName)
+        if retReg:
+            self.logger.info(f"Set return register to {regName}.")
+            self.retRegName = regName
         else:
+            self.logger.error(f"Invalid return register name: {regName}. " + 
+                              "Set return register to None (Do not do register equivalence check).")
             self.retRegName = None
-            self.logger.error("No valid return registers provided. " +
-                    "Set return register to None (Do not do register equivalence check).")
 
     def setCheckMode(self, checkMode: CHECKMODE):
         assert isinstance(checkMode, self.CHECKMODE), f"{checkMode} is not an engine.CHECKMODE"
@@ -769,27 +746,20 @@ class symbolic_engine:
         """ return value """
         # path condition
         pathCondition = self.ctx.getPathPredicate()
+        # get return Register
+        retReg = self.ctx.getSymbolicRegister(self.getRegisterByName(self.retRegName)) if self.retRegName else None
 
-        # get return multi registers
-        retRegs_expr = {}
-        if self.retRegName:
-            for reg_name in self.retRegName:
-                reg_obj = self.getRegisterByName(reg_name)
-                if reg_obj:
-                    retReg = self.ctx.getSymbolicRegister(reg_obj)
-                    if retReg:
-                        retRegs_expr[reg_name] = retReg.getAst()
-                    else:
-                        self.logger.debug(f"Register {reg_name}: No symbolic value")
-                else:
-                    self.logger.debug(f"Register {reg_name}: Not found")
+        # get return register expression
+        retReg_expr = retReg.getAst() if retReg else None
 
+        # print(self.ctx.liftToSMT(retReg))
+        
         # memory
         # whole array
         memoryAst = self.ctx.EA_getMemoryArrayAst()
 
         if self.checkMode == self.CHECKMODE.WHOLEMEM:
-            return retRegs_expr, memoryAst, pathCondition 
+            return retReg_expr, memoryAst, pathCondition
         # process written mem, (addrAst, valueAst) per byte
         ast = self.ctx.getAstContext()
         gpr_size = self.ctx.getGprBitSize()
@@ -805,7 +775,7 @@ class symbolic_engine:
                 memoryDict.update({accessAst: valueAst})
                 size -= 1
         self.logger.debug(f"memoryDict: {memoryDict}")
-        return retRegs_expr, memoryDict, pathCondition
+        return retReg_expr, memoryDict, pathCondition
 
     def regular_model(self, model):
         seed = dict()

@@ -1,4 +1,4 @@
-from checkAArch64_SE_WIP import symbolic_engine
+from checkX86_64 import symbolic_engine
 import argparse
 
 parser = argparse.ArgumentParser(description='Asm equivalence checker.')
@@ -9,7 +9,7 @@ parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling sta
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
 parser.add_argument('--file2', '-f2', type=str, required=True, help='The second asm file')
 parser.add_argument('--solver', '-s', type=str, choices=['z3', 'bitwuzla'], default='z3', help='The smt solver (z3/bitwuzla). Default to z3.')
-parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
+parser.add_argument('--solverTimeout', '-sto', type=int, default=0, help='SMT solver timeout for a single check in milliseconds (default: 0 -- no timeout)')
 parser.add_argument('--solveMethod', '-sm', type=str, choices=['empty', 'reg', 'mem', 'all'], default='empty', help='Memory objects to be merged when solving. Default to empty.')
 parser.add_argument('--directByte', '-db', action='store_true', help='Prompt that the asm files are in byte form instead of strings. (default off)')
 parser.add_argument('--stackArray', '-sa', action='store_true', help='Use independent array to model stack. (default off)')
@@ -37,7 +37,7 @@ if __name__ == "__main__":
     engine = symbolic_engine(loopBound=args.loopBound,
                              callBound=args.callBound,
                              solver=args.solver,
-                             sto=args.smtTimeout,
+                             sto=args.solverTimeout,
                              solveMethod=args.solveMethod,
                              directByte=args.directByte,
                              retReg=args.retReg,
