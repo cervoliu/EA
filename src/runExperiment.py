@@ -1,4 +1,4 @@
-from checkX86_64 import symbolic_engine
+from symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 import os
 import logging
 import time
@@ -10,6 +10,7 @@ import argparse
 
 parser = argparse.ArgumentParser(description='Experiment settings.')
 
+parser.add_argument('--arch', '-a', type=str, choices=['x86_64', 'aarch64'], default='aarch64', help='Architecture (default: aarch64)')
 parser.add_argument('--loopBound', '-lb', type=int, default=4, help='Equivalence checking loop bound (default: 4)')
 parser.add_argument('--callBound', '-cb', type=int, default=4, help='Equivalence checking call bound (default: 4)')
 parser.add_argument('--globalTimeout', '-gt', type=int, default=10, help='Global timeout in seconds (default: 60)')
@@ -44,21 +45,23 @@ if not os.path.exists(saveDir):
     os.makedirs(saveDir)
 
 logger = logging.getLogger(__name__)
-engine: symbolic_engine = None
+engine: SymbolicEngine = None
 
 def resetEngine(func_name):
     global engine
-    engine = symbolic_engine(logger_name=func_name,
-                             useTrivialCache=cache_args.trivialCache,
-                             useRedundantCache=cache_args.redundantCache,
-                             useUnsatCoreCache=cache_args.unsatCoreCache,
-                             useSimplify=not args.disableSimplify,
-                             useEPC=cache_args.EquivalentPathCache,
-                             useIPC=cache_args.InequivalentPathCache,
-                             useRUC=cache_args.RUCCache,
-                             useRPC=cache_args.RPCache,
-                             modelReuse=cache_args.modelReuse,
-                             modelGeneralize=cache_args.modelGeneralize,)
+    arch = Architecture.X86_64 if args.arch == 'x86_64' else Architecture.AARCH64
+    engine = SymbolicEngine(arch=arch,
+                            logger_name=func_name,
+                            useTrivialCache=cache_args.trivialCache,
+                            useRedundantCache=cache_args.redundantCache,
+                            useUnsatCoreCache=cache_args.unsatCoreCache,
+                            useSimplify=not args.disableSimplify,
+                            useEPC=cache_args.EquivalentPathCache,
+                            useIPC=cache_args.InequivalentPathCache,
+                            useRUC=cache_args.RUCCache,
+                            useRPC=cache_args.RPCache,
+                            modelReuse=cache_args.modelReuse,
+                            modelGeneralize=cache_args.modelGeneralize,)
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
@@ -73,7 +76,7 @@ def resetEngine(func_name):
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.setLoopBound(args.loopBound)
     engine.setCallBound(args.callBound)
-    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    engine.setSolveMethod(SolveMethod.EMPTY)
 
 def setLogger():
     logger.setLevel(logging.INFO)

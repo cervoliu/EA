@@ -1,5 +1,3 @@
-from checkX86_64 import symbolic_engine
-
 #!/usr/bin/env python3
 # coding: utf-8
 """Test interprocedure call."""
@@ -7,6 +5,8 @@ from checkX86_64 import symbolic_engine
 import unittest
 import os
 from triton import *
+
+from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 
 
 class TestInterproc(unittest.TestCase):
@@ -18,7 +18,7 @@ class TestInterproc(unittest.TestCase):
         os.system(f"cd {cls.interprocDir} && make")
 
     def setUp(self):
-        self.engine = symbolic_engine(solveMethod=symbolic_engine.SOLVEMETHOD.EMPTY)
+        self.engine = SymbolicEngine(arch=Architecture.X86_64, solveMethod=SolveMethod.EMPTY)
         self.engine.enableStackArray()
         self.engine.setCallBound(4)
         self.engine.setLoopBound(4)

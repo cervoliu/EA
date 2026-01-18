@@ -1,4 +1,4 @@
-from checkX86_64 import symbolic_engine
+from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 
 baseline_bin = f"TSVC/baseline.bin"
 gcc_bin = f"TSVC/gcc.bin"
@@ -12,15 +12,15 @@ benchmarks = [
         # "sum1d", "vdotr", "vpvpv", "vpv", "vpvts", "vpvtv", "vtv", "vtvtv"
     ]
 
-engine = symbolic_engine()
+engine = SymbolicEngine(arch=Architecture.X86_64)
 
 def resetEngine(entry_func):
     global engine
-    engine = symbolic_engine()
+    engine = SymbolicEngine(arch=Architecture.X86_64)
     engine.setEntryFunc(entry_func)
     engine.enableStackArray()
     engine.setSolver('z3')
-    engine.setSolveMethod(engine.SOLVEMETHOD.EMPTY)
+    engine.setSolveMethod(SolveMethod.EMPTY)
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
     engine.logger.setLevel("INFO")
     engine.setPreCondFile(f"TSVC/rdi.spec")

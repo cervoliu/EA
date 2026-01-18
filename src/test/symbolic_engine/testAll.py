@@ -4,7 +4,7 @@ import unittest
 if __name__ == "__main__":
     cwd = os.getcwd()
     suite = unittest.TestSuite()
-    disCoverPath = f"{cwd}/src/testers/symbolic_engine"
+    disCoverPath = f"{cwd}/src/test/symbolic_engine"
     disCover = unittest.defaultTestLoader.discover(disCoverPath,
                                                    pattern="test*.py")
     for s in disCover:

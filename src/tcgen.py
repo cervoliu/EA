@@ -1,8 +1,9 @@
-from checkX86_64 import symbolic_engine
+from symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 import argparse
 
 parser = argparse.ArgumentParser(description='Asm test case generator.')
 
+parser.add_argument('--arch', '-a', type=str, choices=['x86_64', 'aarch64'], default='aarch64', help='Architecture (default: aarch64)')
 parser.add_argument('--loopBound', '-lb', type=int, default=4, help='loop unrolling bound (default: 4)')
 parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling stack bound (default: 4)')
 parser.add_argument('--file', '-f', type=str, required=True, help='The asm file for test case generation.')
@@ -18,14 +19,18 @@ parser.add_argument('--quiet', '-q', action='store_true', help='Disable verbose 
 
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(loopBound=args.loopBound,
-                             callBound=args.callBound,
-                             casePerPath=args.num,
-                             sto=args.smtTimeout,
-                             directByte=args.directByte,
-                             retReg=args.retReg,
-                             verbose=not args.quiet,
-                             solver=args.solver)
+    arch = Architecture.X86_64 if args.arch == 'x86_64' else Architecture.AARCH64
+    engine = SymbolicEngine(
+        arch=arch,
+        bound=args.loopBound,
+        callBound=args.callBound,
+        casePerPath=args.num,
+        sto=args.smtTimeout,
+        directByte=args.directByte,
+        retReg=args.retReg,
+        verbose=not args.quiet,
+        solver=args.solver
+    )
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

@@ -1,5 +1,3 @@
-from checkAArch64_SE_WIP import symbolic_engine
-
 #!/usr/bin/env python3
 # coding: utf-8
 """Test Symbolic Stack Array."""
@@ -8,13 +6,15 @@ import unittest
 import os
 from triton import *
 
+from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
+
 
 class TestStack(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 
     def setUp(self):
-        self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.MERGE_REG)
+        self.engine = SymbolicEngine(arch=Architecture.AARCH64, bound=4, solveMethod=SolveMethod.MERGE_REG)
         cwd = os.getcwd()
         self.eqDir = f"{cwd}/data/eqTests"
         self.inEqDir = f"{cwd}/data/inEqTests"

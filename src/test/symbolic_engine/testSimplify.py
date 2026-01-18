@@ -4,15 +4,16 @@
 
 import unittest
 from triton import *
-from checkAArch64_SE_WIP import symbolic_engine
 import os
+
+from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 
 class TestSimplify(unittest.TestCase):
 
     """Testing Symbolic Engine."""
 
     def setUp(self):
-        self.engine = symbolic_engine(bound=4, solveMethod=symbolic_engine.SOLVEMETHOD.EMPTY)
+        self.engine = SymbolicEngine(arch=Architecture.AARCH64, bound=4, solveMethod=SolveMethod.EMPTY)
         cwd = os.getcwd()
         self.engine.enableTrivialCache()
         # self.engine.enableStackArray()

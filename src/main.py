@@ -1,9 +1,10 @@
-from checkX86_64 import symbolic_engine
+from symbolic_engine import SymbolicEngine, SolveMethod, CheckMode, Architecture
 import argparse
 
 parser = argparse.ArgumentParser(description='Asm equivalence checker.')
 
 # engine
+parser.add_argument('--arch', '-a', type=str, choices=['x86_64', 'aarch64'], default='aarch64', help='Architecture (default: aarch64)')
 parser.add_argument('--loopBound', '-lb', type=int, default=4, help='loop unrolling bound (default: 4)')
 parser.add_argument('--callBound', '-cb', type=int, default=4, help='calling stack bound (default: 4)')
 parser.add_argument('--file1', '-f1', type=str, required=True, help='The first asm file')
@@ -32,33 +33,38 @@ parser.add_argument('--RPCache', '-rpc', action='store_true', help='Enable path 
 parser.add_argument('--modelReuse', '-mr', action='store_true', help='Enable model reuse. (default off).')
 parser.add_argument('--modelGeneralize', '-mg', action='store_true', help='Enable model generalization. (default off).')
 
+SOLVE_METHOD_MAP = {'empty': SolveMethod.EMPTY, 'reg': SolveMethod.MERGE_REG, 'mem': SolveMethod.MERGE_MEM, 'all': SolveMethod.MERGE_EVERYTHING}
+
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(loopBound=args.loopBound,
-                             callBound=args.callBound,
-                             solver=args.solver,
-                             sto=args.solverTimeout,
-                             solveMethod=args.solveMethod,
-                             directByte=args.directByte,
-                             retReg=args.retReg,
-                             verbose=not args.quiet,
-                             entryFunc=args.entryFunc,
-                             useTrivialCache=args.trivialCache,
-                             useRedundantCache=args.redundantCache,
-                             useUnsatCoreCache=args.unsatCoreCache,
-                             useSimplify=not args.disableSimplify,
-                             useEPC=args.EquivalentPathCache,
-                             useIPC=args.InequivalentPathCache,
-                             useRUC=args.RUCCache,
-                             useRPC=args.RPCache,
-                             modelReuse=args.modelReuse,
-                             modelGeneralize=args.modelGeneralize
-                             )
+    arch = Architecture.X86_64 if args.arch == 'x86_64' else Architecture.AARCH64
+    engine = SymbolicEngine(
+        arch=arch,
+        loopBound=args.loopBound,
+        callBound=args.callBound,
+        solver=args.solver,
+        solverTimeout=args.solverTimeout,
+        solveMethod=SOLVE_METHOD_MAP[args.solveMethod],
+        directByte=args.directByte,
+        retReg=args.retReg,
+        verbose=not args.quiet,
+        entryFunc=args.entryFunc,
+        useTrivialCache=args.trivialCache,
+        useRedundantCache=args.redundantCache,
+        useUnsatCoreCache=args.unsatCoreCache,
+        useSimplify=not args.disableSimplify,
+        useEPC=args.EquivalentPathCache,
+        useIPC=args.InequivalentPathCache,
+        useRUC=args.RUCCache,
+        useRPC=args.RPCache,
+        modelReuse=args.modelReuse,
+        modelGeneralize=args.modelGeneralize
+    )
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:
         engine.setPreCondFile(args.specPath)
         engine.setPreCondMode()
     if args.perByte:
-        engine.setCheckMode(engine.CHECKMODE.PERBYTE)
+        engine.setCheckMode(CheckMode.PERBYTE)
     engine.check2AsmEquivalence(args.file1, args.file2, cexPath=args.cexPath)

@@ -1,6 +1,6 @@
 from typing import List
 from src.checkResult import CheckResult
-from checkX86_64 import symbolic_engine
+from symbolic_engine import SymbolicEngine, Architecture
 from engineParams import EngineParams
 
 class RegressionChecker:
@@ -11,15 +11,14 @@ class RegressionChecker:
         self.source = source
         self.targets = targets
         self.engineParams = engineParams
-        self.engine = symbolic_engine(
-            loopBound=engineParams.loopBound,
+        self.engine = SymbolicEngine(
+            arch=Architecture.X86_64,
+            bound=engineParams.loopBound,
             callBound=engineParams.callBound,
             sto=engineParams.smtTimeout,
             stackArray=engineParams.stackArray,
             solver=engineParams.solver,
             useSimplify=not engineParams.disableSimplify,
-            # modelReuse=True,
-            # modelGeneralize=True
         )
 
     def check(self) -> List[CheckResult]:
