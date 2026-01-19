@@ -70,6 +70,23 @@ from .engine import (
     loadAsmFile,
 )
 
+# Argument parsers
+from .arg_parsers import (
+    add_cache_args,
+    add_engine_args,
+    add_logging_args,
+    add_tcgen_args,
+    add_experiment_args,
+    create_full_parser,
+    create_equiv_checker_parser,
+    create_tcgen_parser,
+    create_experiment_parser,
+    get_architecture,
+    get_cache_config,
+    get_engine_config,
+    get_logging_config
+)
+
 __all__ = [
     # Architecture
     'Architecture',
@@ -101,6 +118,21 @@ __all__ = [
     'SolveMethod',
     'CheckMode',
     'loadAsmFile',
+    
+    # Argument parsers
+    'add_engine_args',
+    'add_cache_args',
+    'add_logging_args',
+    'add_tcgen_args',
+    'add_experiment_args',
+    'create_full_parser',
+    'create_equiv_checker_parser',
+    'create_tcgen_parser',
+    'create_experiment_parser',
+    'get_architecture',
+    'get_cache_config',
+    'get_engine_config',
+    'get_logging_config',
 ]
 
 __version__ = '2.0.0'

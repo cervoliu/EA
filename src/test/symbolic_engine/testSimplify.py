@@ -3,10 +3,9 @@
 """Test Simplify."""
 
 import unittest
-from triton import *
 import os
-
-from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
+from triton import *
+from symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 
 class TestSimplify(unittest.TestCase):
 

@@ -7,3 +7,4 @@ settings.json
 *.txt
 figures/
 *.xlsx
+experiment/

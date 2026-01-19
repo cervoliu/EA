@@ -257,9 +257,14 @@ class SymbolicEngine:
         self.write_mem: Set[MemoryAccess] = set()
         self.read_reg: Set = set()  # Set of Register objects
         
-        # Preconditions
-        self.preCond: List = []
-        self.preCondFile: str = ""
+        # Preconditions - NOTE: We only store the file path, not parsed AST nodes.
+        # AST nodes are context-specific and become invalid after ctx.reset().
+        # Use get_preconditions() to get fresh preconditions for the current context.
+        self._preCondFile: str = ""
+        
+        # Rodata constraints storage: list of (address, byte_value) tuples
+        # These are recreated as AST nodes when get_preconditions() is called
+        self._rodata_constraints: List[Tuple[int, int]] = []
         
         # Caches
         self.byte_cache: Dict[str, Tuple[bytes, int]] = {}
@@ -730,14 +735,83 @@ class SymbolicEngine:
     # Precondition Management
     # =========================================================================
     
+    @property
+    def preCondFile(self) -> str:
+        """Get the precondition file path."""
+        return self._preCondFile
+    
+    @preCondFile.setter
+    def preCondFile(self, value: str) -> None:
+        """Set the precondition file path."""
+        self._preCondFile = value
+    
+    @property
+    def preCond(self) -> List:
+        """
+        Get preconditions for the current context.
+        
+        NOTE: This property returns freshly parsed preconditions every time,
+        ensuring they are valid for the current Triton context.
+        Do NOT cache the returned list - AST nodes become invalid after ctx.reset().
+        """
+        return self.get_preconditions()
+    
+    def get_preconditions(self) -> List:
+        """
+        Get fresh preconditions for the current context.
+        
+        This method parses the precondition file and recreates rodata constraints
+        each time it's called, ensuring the AST nodes are valid for the current context.
+        
+        Returns:
+            List of AST constraint nodes
+        """
+        result = []
+        
+        # Parse file preconditions
+        if self._preCondFile:
+            result.extend(parse_formula_file(self._preCondFile, self.ctx))
+        
+        # Recreate rodata constraints
+        if self._rodata_constraints:
+            ast = self.ctx.getAstContext()
+            for addr, byte_val in self._rodata_constraints:
+                mem_ast = self.ctx.getMemoryAst(MemoryAccess(addr, CPUSIZE.BYTE))
+                result.append(ast.equal(mem_ast, ast.bv(byte_val, 8)))
+        
+        return result
+    
+    def add_rodata_constraint(self, addr: int, byte_val: int) -> None:
+        """Add a rodata constraint (address, value pair)."""
+        self._rodata_constraints.append((addr, byte_val))
+    
+    def clear_rodata_constraints(self) -> None:
+        """Clear all rodata constraints."""
+        self._rodata_constraints.clear()
+    
     def addPreCond(self, preCond) -> None:
-        """Add a precondition constraint."""
-        self.preCond.append(preCond)
+        """
+        Add a precondition constraint.
+        
+        DEPRECATED: This method is kept for backward compatibility but should not be used.
+        AST nodes become invalid after ctx.reset(). Use set precondition file instead.
+        """
+        import warnings
+        warnings.warn(
+            "addPreCond() is deprecated and unsafe. AST nodes become invalid after ctx.reset(). "
+            "Use setPreCondFile() instead.",
+            DeprecationWarning,
+            stacklevel=2
+        )
     
     def setPreCondByFile(self) -> None:
-        """Load preconditions from file."""
-        if self.preCondFile:
-            self.preCond = parse_formula_file(self.preCondFile, self.ctx)
+        """
+        Load preconditions from file.
+        
+        DEPRECATED: Preconditions are now loaded on-demand via get_preconditions().
+        This method is a no-op for backward compatibility.
+        """
+        pass  # No-op - preconditions are loaded on-demand
     
     def setPreCondMode(self) -> None:
         """Set context mode for preconditions."""
@@ -752,7 +826,7 @@ class SymbolicEngine:
     # =========================================================================
     
     def reset_engine(self) -> None:
-        """Reset the Triton context."""
+        """Reset the Triton context with full callbacks for counterexample processing."""
         self.ctx.reset()
         self.ctx.setSolver(self.solver)
         self.ctx.addCallback(CALLBACK.GET_CONCRETE_MEMORY_VALUE, self.readMemCallback)
@@ -764,6 +838,24 @@ class SymbolicEngine:
         self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
         self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
     
+    def _prepare_context_for_parsing(self) -> None:
+        """
+        Prepare context for parsing preconditions.
+        
+        This sets up the context without GET_CONCRETE_MEMORY_VALUE callback,
+        which can interfere with ctx.getMemoryAst() when parsing spec files.
+        """
+        self.ctx.reset()
+        self.ctx.setSolver(self.solver)
+        # Note: We don't add GET_CONCRETE_MEMORY_VALUE callback here
+        # because it interferes with ctx.getMemoryAst() used in spec parsing
+        self.ctx.addCallback(CALLBACK.SET_CONCRETE_MEMORY_VALUE, self.writeMemCallback)
+        self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+        if self.stack_array:
+            self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_LOAD, True)
+        self.ctx.setMode(MODE.SYMBOLIZE_STORE, True)
+
     def symbolize_all_regs(self) -> None:
         """Make all registers symbolic."""
         blocked = self.arch_config.blocked_regs
@@ -790,9 +882,7 @@ class SymbolicEngine:
         
         self.seed_ctxt(seed)
         self.symbolize_all_regs()
-        
-        if not self.preCond and self.preCondFile:
-            self.setPreCondByFile()
+        # Note: Preconditions are now loaded on-demand via get_preconditions()
     
     def seed_ctxt(self, seed: dict) -> None:
         """Initialize context with seed values."""
@@ -902,10 +992,9 @@ class SymbolicEngine:
                 content = bytes(sec.content)
                 self.ctx.EA_setOnlyConcreteMemoryAreaValue(vma, content, False)
                 
-                ast = self.ctx.getAstContext()
+                # Store rodata constraints for later recreation
                 for i, byte_val in enumerate(content):
-                    mem_ast = self.ctx.getMemoryAst(MemoryAccess(vma + i, CPUSIZE.BYTE))
-                    self.preCond.append(ast.equal(mem_ast, ast.bv(byte_val, 8)))
+                    self.add_rodata_constraint(vma + i, byte_val)
     
     def init_ctxt(self, path: str) -> None:
         """Initialize context by loading program."""
@@ -932,6 +1021,7 @@ class SymbolicEngine:
             arch=self.arch,
             logger=self.logger,
             time_tracker=self.time_tracker,
+            cache_manager=self.cache_manager,
             loop_bound=self.loop_bound,
             call_bound=self.call_bound,
             solver_timeout=self.solver_timeout,
@@ -944,8 +1034,9 @@ class SymbolicEngine:
             solver='z3' if self.solver == SOLVER.Z3 else 'bitwuzla',
             case_per_path=self.case_per_path,
         )
-        executor.pre_cond = self.preCond
-        executor.pre_cond_file = self.preCondFile
+        # Pass only the file path - executor will parse its own preconditions
+        # (AST nodes from engine's context would be invalid in executor's context)
+        executor.pre_cond_file = self._preCondFile
         
         # Execute without tc_path - we'll handle test case generation here
         results = executor.execute(path, tc_path=None)
@@ -963,16 +1054,15 @@ class SymbolicEngine:
     
     def _generate_test_cases_with_postprocess(self, path_cond, program_path: str) -> List[dict]:
         """Generate test cases for a path condition with post-processing."""
-        # Need to symbolize registers before loading preconditions
+        # Reset context and symbolize registers
         self.reset_engine()
         self.symbolize_all_regs()
         
-        if not self.preCond and self.preCondFile:
-            self._load_preconditions_from_file()
-        
+        # Get fresh preconditions for current context and combine with path condition
         ast = self.ctx.getAstContext()
-        if self.preCond:
-            path_cond = ast.land([path_cond] + self.preCond)
+        preconditions = self.get_preconditions()
+        if preconditions:
+            path_cond = ast.land([path_cond] + preconditions)
         
         models, status, solving_time = self.ctx.getModels(
             path_cond, limit=self.case_per_path, status=True, timeout=self.solver_timeout
@@ -987,9 +1077,8 @@ class SymbolicEngine:
         return []
     
     def _load_preconditions_from_file(self) -> None:
-        """Load preconditions from file."""
-        if self.preCondFile:
-            self.setPreCondByFile()
+        """Load preconditions from file - DEPRECATED, no-op for backward compatibility."""
+        pass
     
     def checkResultEquivalence(self, result1: List, result2: List) -> Tuple[bool, Optional[dict]]:
         """
@@ -1002,11 +1091,12 @@ class SymbolicEngine:
         Returns:
             Tuple of (is_equivalent, counterexample)
         """
-        # Prepare context
-        self.reset_engine()
+        # Prepare context for parsing - without GET_CONCRETE_MEMORY_VALUE callback
+        # which interferes with ctx.getMemoryAst() used in spec parsing
+        self._prepare_context_for_parsing()
         self.symbolize_all_regs()
         
-        # Create checker
+        # Create checker with fresh preconditions for the new context
         checker = EquivalenceChecker(
             ctx=self.ctx,
             arch=self.arch,
@@ -1018,7 +1108,8 @@ class SymbolicEngine:
             verbose=self.verbose,
             stack_array=self.stack_array,
         )
-        checker.pre_cond = self.preCond
+        # get_preconditions() returns fresh AST nodes for the current context
+        checker.pre_cond = self.get_preconditions()
         checker._first_run = self._first_run
         
         result, model = checker.check_equivalence(result1, result2)

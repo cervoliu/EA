@@ -1,31 +1,22 @@
-from symbolic_engine import SymbolicEngine, SolveMethod, Architecture
+from symbolic_engine import (
+    SymbolicEngine,
+    SolveMethod,
+    Architecture,
+    create_experiment_parser,
+    get_architecture,
+    get_cache_config,
+    get_engine_config,
+)
 import os
 import logging
 import time
 import sys
 from func_timeout import func_timeout, FunctionTimedOut
 from checkResult import CheckResult, CheckResultAggregator, CheckStatus
-from cache.cacheParams import parser as cache_parser
-import argparse
 
-parser = argparse.ArgumentParser(description='Experiment settings.')
-
-parser.add_argument('--arch', '-a', type=str, choices=['x86_64', 'aarch64'], default='aarch64', help='Architecture (default: aarch64)')
-parser.add_argument('--loopBound', '-lb', type=int, default=4, help='Equivalence checking loop bound (default: 4)')
-parser.add_argument('--callBound', '-cb', type=int, default=4, help='Equivalence checking call bound (default: 4)')
-parser.add_argument('--globalTimeout', '-gt', type=int, default=10, help='Global timeout in seconds (default: 60)')
-parser.add_argument('--smtTimeout', '-st', type=int, default=0, help='SMT timeout in milliseconds (default: 0 -- no timeout)')
-parser.add_argument('--perByte', '-pb', action='store_true', help='Check equivalence per byte instead of whole array. (default off)')
-parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of return register (default x0, example: -rr x1). Note: `-rr None` to skip register Equivalence Check.')
-parser.add_argument('--disableSimplify', '-ds', action='store_true', help='Globally disable simplify. (default off).')
-parser.add_argument('--logSuffix', '-ls', type=str, default='', help='Suffix to append to the log directory by timestamp.')
-parser.add_argument('--logName', '-n', type=str, help='Name of the log directory')
-parser.add_argument('--allPairs', '-ap', action='store_true', help='For each function, checking equivalence for all pairs instead of only checking gcc o0 vs others. (default off)')
-parser.add_argument('--save_dir', '-sd', type=str, default='experiment', help='Directory (under `base_path`) to save the log directories.')
-parser.add_argument('--data_dir', '-dd', type=str, default='data/newlib-clean', help='Directory of dataset.')
+parser = create_experiment_parser(description='Experiment settings.')
 
 args = parser.parse_args()
-cache_args = cache_parser.parse_args()
 
 base_path = "/home/cervol/EA_x86"
 save_path = f"{base_path}/{args.save_dir}"
@@ -33,7 +24,7 @@ data_path = f"{base_path}/{args.data_dir}"
 # data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
-include_files = set({"wmemchr"})
+# include_files = set({"wmemchr"})
 
 timestamp = time.strftime("%Y%m%d-%H%M%S")
 if args.logName:
@@ -49,33 +40,30 @@ engine: SymbolicEngine = None
 
 def resetEngine(func_name):
     global engine
-    arch = Architecture.X86_64 if args.arch == 'x86_64' else Architecture.AARCH64
-    engine = SymbolicEngine(arch=arch,
-                            logger_name=func_name,
-                            useTrivialCache=cache_args.trivialCache,
-                            useRedundantCache=cache_args.redundantCache,
-                            useUnsatCoreCache=cache_args.unsatCoreCache,
-                            useSimplify=not args.disableSimplify,
-                            useEPC=cache_args.EquivalentPathCache,
-                            useIPC=cache_args.InequivalentPathCache,
-                            useRUC=cache_args.RUCCache,
-                            useRPC=cache_args.RPCache,
-                            modelReuse=cache_args.modelReuse,
-                            modelGeneralize=cache_args.modelGeneralize,)
+    arch = get_architecture(args)
+    cache_cfg = get_cache_config(args)
+    engine_cfg = get_engine_config(args)
+    
+    engine = SymbolicEngine(
+        arch=arch,
+        logger_name=func_name,
+        useSimplify=engine_cfg['useSimplify'],
+        **cache_cfg
+    )
     if not os.path.exists(f"{saveDir}/{func_name}"):
         os.makedirs(f"{saveDir}/{func_name}")
     logFile = f"{saveDir}/{func_name}/engine.log"
     engine.logger.setLevel(logging.INFO)
     engine.logger.addHandler(logging.FileHandler(filename=logFile, mode='w'))
-    engine.setSolver("z3")
-    if args.smtTimeout > 0:
-        engine.setSolverTimeOut(min(args.smtTimeout, args.globalTimeout * 1000))
+    engine.setSolver(engine_cfg['solver'])
+    if engine_cfg['solverTimeout'] > 0:
+        engine.setSolverTimeOut(min(engine_cfg['solverTimeout'], args.globalTimeout * 1000))
     else:
         engine.setSolverTimeOut(args.globalTimeout * 1000)
     engine.enableStackArray()
     engine.setCheckMode(engine.CHECKMODE.WHOLEMEM)
-    engine.setLoopBound(args.loopBound)
-    engine.setCallBound(args.callBound)
+    engine.setLoopBound(engine_cfg['loopBound'])
+    engine.setCallBound(engine_cfg['callBound'])
     engine.setSolveMethod(SolveMethod.EMPTY)
 
 def setLogger():
@@ -90,25 +78,25 @@ def setLogger():
 
     logger.info("Global timeout: %d seconds", args.globalTimeout)
     logger.info("Data: %s", data_path)
-    if cache_args.trivialCache:
+    if args.trivialCache:
         logger.info("Trivial cache: enabled")
-    if cache_args.redundantCache:
+    if args.redundantCache:
         logger.info("Redundant cache: enabled")
-    if cache_args.unsatCoreCache:
+    if args.unsatCoreCache:
         logger.info("Unsat core cache: enabled")
     if not args.disableSimplify:
         logger.info("Simplify: enabled")
-    if cache_args.EquivalentPathCache:
+    if args.EquivalentPathCache:
         logger.info("Equivalent path cache: enabled")
-    if cache_args.InequivalentPathCache:
+    if args.InequivalentPathCache:
         logger.info("Inequivalent path cache: enabled")
-    if cache_args.RUCCache:
+    if args.RUCCache:
         logger.info("Unsat core cache for redundant check (RUC): enabled")
-    if cache_args.RPCache:
+    if args.RPCache:
         logger.info("Path compatibility cache (RPC): enabled")
-    if cache_args.modelReuse:
+    if args.modelReuse:
         logger.info("Model reuse: enabled")
-    if cache_args.modelGeneralize:
+    if args.modelGeneralize:
         logger.info("Model generalize: enabled")
     logger.info("Equivalence checking loop bound: %d", args.loopBound)
     logger.info("Equivalence checking call bound: %d", args.callBound)
@@ -152,6 +140,8 @@ if __name__ == "__main__":
     # Skip existing checked functions
     func_dirs.difference_update(os.listdir(saveDir))
 
+    func_dirs = sorted(func_dirs)
+
     for func_name in func_dirs:
         logger.info(f"Checking function {func_name}")
         resetEngine(func_name)
@@ -161,13 +151,16 @@ if __name__ == "__main__":
         options = os.listdir(func_path)
 
         def opt_cmp(opt: str):
+            opt_lower = opt.lower().replace('_', '-')  # Normalize: clang_o0 -> clang-o0
             if opt.isdigit():
                 return int(opt)
-            if opt.startswith("gcc-O"):
-                return int(opt[-1])
-            if opt.startswith("clang-O"):
-                return 4 + int(opt[-1])
-            raise ValueError(f"Unexpected option: {opt}")
+            if opt_lower.startswith("gcc-o"):
+                return int(opt_lower[-1])
+            if opt_lower.startswith("clang-o"):
+                return 4 + int(opt_lower[-1])
+            # Default to alphabetical order for unknown options
+            logger.warning(f"Unknown option format: {opt}, using alphabetical order")
+            return 100 + hash(opt) % 100
 
         options = sorted(options, key=opt_cmp)
         for opt in options:
@@ -196,6 +189,13 @@ if __name__ == "__main__":
             func_res.add(pair_res)
             engine.logger.info(f"Comparing {ver_i} and {ver_j}")
             engine.logger.info(pair_res)
+            # Log symbolic execution times for each version
+            tt = engine.timeTracker
+            if len(tt.symExe_usr) >= 2 and len(tt.symExe_sys) >= 2:
+                symexec_time_i = tt.symExe_usr[-2] + tt.symExe_sys[-2]
+                symexec_time_j = tt.symExe_usr[-1] + tt.symExe_sys[-1]
+                logger.info(f"  SymExec time: {ver_i}={symexec_time_i:.4f}s, {ver_j}={symexec_time_j:.4f}s")
+                engine.logger.info(f"SymExec time: {ver_i}={symexec_time_i:.4f}s, {ver_j}={symexec_time_j:.4f}s")
             if pair_res.status == CheckStatus.TIMEOUT:
                 logger.warning(f"Timeout when comparing {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.ERROR:
@@ -214,7 +214,7 @@ if __name__ == "__main__":
                     break
         
         engine.symbolicExecution.cache_clear()
-        engine.simp.cache_clear()
+        # Note: Simplify cache is now managed internally by EquivalenceChecker
         engine.logger.info(func_res)
         logger.info(func_res)
         if engine.useTrivialCache:

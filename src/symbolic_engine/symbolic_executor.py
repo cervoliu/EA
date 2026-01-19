@@ -24,6 +24,7 @@ from triton import (
 from .architecture import Architecture, get_arch_config, ArchConfig
 from .logging_config import get_logging_manager
 from .time_tracking import TimeTracker
+from .cache_manager import CacheManager
 
 # Import dependencies
 try:
@@ -66,6 +67,7 @@ class SymbolicExecutor:
         arch: Architecture = Architecture.X86_64,
         logger: Optional[logging.Logger] = None,
         time_tracker: Optional[TimeTracker] = None,
+        cache_manager: Optional[CacheManager] = None,
         # Execution bounds
         loop_bound: int = 4,
         call_bound: int = 4,
@@ -87,6 +89,7 @@ class SymbolicExecutor:
             arch: Target architecture
             logger: Logger instance
             time_tracker: Time tracker instance
+            cache_manager: Cache manager instance for path-related caching
             loop_bound: Maximum loop iterations
             call_bound: Maximum call depth
             solver_timeout: Solver timeout in milliseconds (0 = no timeout)
@@ -106,6 +109,9 @@ class SymbolicExecutor:
         # Logging and time tracking
         self._logger = logger or get_logging_manager().get_executor_logger()
         self.time_tracker = time_tracker or TimeTracker()
+        
+        # Cache manager (optional, for path-related optimizations)
+        self.cache_manager = cache_manager
         
         # Execution bounds
         self.loop_bound = loop_bound
@@ -266,8 +272,10 @@ class SymbolicExecutor:
         # Symbolize registers
         self.symbolize_all_registers()
         
-        # Load preconditions
-        if not self.pre_cond and self.pre_cond_file:
+        # Reload preconditions - AST nodes are invalidated by ctx.reset()
+        # so we need to re-parse them for the new context
+        if self.pre_cond_file:
+            self.pre_cond = []  # Clear old (now invalid) AST nodes
             self._load_preconditions()
     
     def _seed_context(self, seed: dict) -> None:
@@ -506,6 +514,10 @@ class SymbolicExecutor:
         """
         Generate new inputs by exploring untaken branches.
         
+        Uses caching optimizations when cache_manager is available:
+        - Unsat core cache: Skip branches with unsat subsets
+        - Redundant cache: Reuse previous SAT/UNSAT results
+        
         Args:
             visited_branches: Set of already visited branch hashes
             
@@ -517,6 +529,8 @@ class SymbolicExecutor:
         pco = self.ctx.getPathConstraints()
         prev_constraints = ast.equal(ast.bvtrue(), ast.bvtrue())
         
+        cm = self.cache_manager
+        
         for pc in pco:
             if pc.isMultipleBranches():
                 for branch in pc.getBranchConstraints():
@@ -526,6 +540,23 @@ class SymbolicExecutor:
                         
                         if h not in visited_branches:
                             visited_branches.add(h)
+                            
+                            # Check unsat core cache - skip if we know constraint is unsat
+                            if cm and cm.use_unsat_core_cache:
+                                constraint_hashes = self._get_constraint_hashes(constraint)
+                                hit, _ = cm.unsat_core_cache.query_subset(constraint_hashes)
+                                if hit:
+                                    self._logger.debug("Unsat core cache hit - skipping branch")
+                                    continue
+                            
+                            # Check redundant cache for cached SAT/UNSAT result
+                            if cm and cm.use_redundant_cache:
+                                hit, cached_result = cm.redundant_cache.get(h)
+                                if hit:
+                                    self._logger.debug(f"Redundant cache hit: {cached_result}")
+                                    if not cached_result:  # UNSAT
+                                        continue
+                            
                             self._logger.debug(f"Solving branch constraint...")
                             
                             model, status, solving_time = self.ctx.getModel(
@@ -534,6 +565,16 @@ class SymbolicExecutor:
                             
                             if status == SOLVER_STATE.TIMEOUT:
                                 raise TimeoutError(f"Timeout ({solving_time}ms) for seed generation")
+                            
+                            # Cache the result
+                            if cm and cm.use_redundant_cache:
+                                cm.redundant_cache.put(h, status == SOLVER_STATE.SAT)
+                            
+                            # Cache unsat core if available
+                            if status == SOLVER_STATE.UNSAT and cm and cm.use_unsat_core_cache:
+                                # Store full constraint set as unsat
+                                constraint_hashes = self._get_constraint_hashes(constraint)
+                                cm.unsat_core_cache.put(constraint_hashes)
                             
                             seed = self._model_to_seed(model)
                             if seed:
@@ -545,6 +586,16 @@ class SymbolicExecutor:
         self.write_mem.clear()
         
         return inputs
+    
+    def _get_constraint_hashes(self, constraint) -> Set[int]:
+        """Extract hashes of individual constraints from a LAND node."""
+        hashes = set()
+        if constraint.getType() == AST_NODE.LAND:
+            for child in constraint.getChildren():
+                hashes.update(self._get_constraint_hashes(child))
+        else:
+            hashes.add(constraint.getHash())
+        return hashes
     
     def generate_init_seed(self) -> List[dict]:
         """
@@ -559,6 +610,11 @@ class SymbolicExecutor:
         
         # Check preconditions
         if not self.pre_cond and self.pre_cond_file:
+            # Set up context for parsing preconditions
+            # MODE.MEMORY_ARRAY is required for proper memory access parsing
+            self.ctx.setMode(MODE.MEMORY_ARRAY, True)
+            if self.stack_array:
+                self.ctx.setMode(MODE.EA_STACK_ARRAY, True)
             self.symbolize_all_registers()
             self._load_preconditions()
         

@@ -1,5 +1,5 @@
 from typing import List
-from src.checkResult import CheckResult
+from checkResult import CheckResultAggregator
 from symbolic_engine import SymbolicEngine, Architecture
 from engineParams import EngineParams
 
@@ -21,9 +21,11 @@ class RegressionChecker:
             useSimplify=not engineParams.disableSimplify,
         )
 
-    def check(self) -> List[CheckResult]:
-        results = []
+    def check(self) -> CheckResultAggregator:
+        aggregator = CheckResultAggregator()
+        source_result = self.engine.symbolicExecution(self.source)
         for target in self.targets:
-            res, model = self.engine.check2AsmEquivalence(self.source, target)
-            results.append(res)
-        return results
+            target_result = self.engine.symbolicExecution(target)
+            res = self.engine.checkResultEquivalence(source_result, target_result)
+            aggregator.add(res)
+        return aggregator

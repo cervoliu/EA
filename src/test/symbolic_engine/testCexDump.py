@@ -6,8 +6,7 @@ import unittest
 import json
 import os
 from triton import *
-
-from src.symbolic_engine import SymbolicEngine, SolveMethod, Architecture
+from symbolic_engine import SymbolicEngine, SolveMethod, Architecture
 
 
 class TestCexDump(unittest.TestCase):

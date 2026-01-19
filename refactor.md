@@ -9,3 +9,12 @@
 - We want to track the time used in concolic execution and in equivalence checking, respectively. So the time tracker should be a independent component.
 - During equivalence checking, the checker leverages a lot of cache optimizations which deserve a dedicated component.
 - The symbolic engine itself is used for concolic execution a given binary program and returns its results (in SMT formulas). It should be apart from the equivalence checker.
+
+
+## What to do next
+
+Please read `testTSVC.py`. It implements a regression checker for the TSVC benchmarks, but with poor experimental recording. 
+
+I also plan to implement a dedicated regression checker (see `regressionChecker.py`) for scientific evaluation. Read `checkResult.py` and the legacy `runExperiment.py` script.
+
+The final goal is to replace the current `testTSVC.py`(please make a backup) with a new one, which organizes the benchmark into a series of regression checking tasks, delivering it to the regression checker, recording logs and results and finally dump to local files. 
