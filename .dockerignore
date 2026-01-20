@@ -1,0 +1,44 @@
+# .dockerignore for EA_x86
+# Exclude unnecessary files from the Docker build context
+
+# Git directories
+.git
+.gitignore
+.github
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+
+# Virtual environments (we build fresh in Docker)
+.venv
+venv
+ENV
+
+# IDE settings
+.vscode
+.idea
+*.swp
+*.swo
+
+# Build artifacts
+build/
+*.o
+*.a
+*.egg-info
+
+# Temporary files
+*.tmp
+tmp*
+*.log
+
+# Documentation (optional - comment out if you want docs in image)
+# docs/
+
+# Test outputs
+*.json
+cex*.json

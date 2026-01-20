@@ -314,13 +314,18 @@ def get_cache_config(args) -> dict:
 
 def get_engine_config(args) -> dict:
     """Extract engine configuration from parsed args."""
-    from . import SolveMethod
+    from . import SolveMethod, CheckMode
     
     solve_method_map = {
         'empty': SolveMethod.EMPTY,
         'reg': SolveMethod.MERGE_REG,
         'mem': SolveMethod.MERGE_MEM,
         'all': SolveMethod.MERGE_EVERYTHING
+    }
+
+    check_mode_map = {
+        'wholemem': CheckMode.WHOLEMEM,
+        'perbyte': CheckMode.PERBYTE,
     }
 
     return {
@@ -331,6 +336,7 @@ def get_engine_config(args) -> dict:
         'directByte': getattr(args, 'directByte', False),
         'entryFunc': getattr(args, 'entryFunc', None),
         'solveMethod': solve_method_map.get(getattr(args, 'solveMethod', 'empty'), SolveMethod.EMPTY),
+        'checkMode': check_mode_map.get(getattr(args, 'checkMode', 'wholemem'), CheckMode.WHOLEMEM),
         'retReg': getattr(args, 'retReg', 'x0'),
         'useSimplify': not getattr(args, 'disableSimplify', False),
     }
