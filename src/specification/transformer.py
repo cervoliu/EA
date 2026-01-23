@@ -94,6 +94,10 @@ def transform_binop(ast, ctx: TritonContext):
         return astCtx.bvmul(node1, node2)
     elif strict_match(t_DIVIDE, binop):
         return astCtx.bvsdiv(node1, node2)
+    elif strict_match(t_LSHIFT, binop):
+        return astCtx.bvshl(node1, node2)
+    elif strict_match(t_RSHIFT, binop):
+        return astCtx.bvshr(node1, node2)
     else:
         raise TypeError(f"{ast} is not a valid binop node")
 
@@ -144,7 +148,7 @@ def parse_formula_file(path: str, ctx: TritonContext):
     return astNodes
 
 if __name__ == "__main__":
-    formula = '[x0 + 1].byte > 0 && [x1] == 0 && [x2].word > 0x1234'
+    formula = '[x0 + 1].byte > 0 && [x1] == 0 && [x2].word > 0x1234 && x0 < (2 << x1)'
     print(formula)
     ast = parser.parse(formula)
     print(ast)

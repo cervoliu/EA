@@ -1,14 +1,19 @@
 # -----------------------------------------------------------------------------
-#   bExpression : expression LT expression
-#              | expression GT expression
-#              | expression LEQ expression
-#              | expression GEQ expression
-#              | expression EQ expression
-#              | expression NEQ expression
+# Grammar (operator precedence):
+#   bExpression : shift LT shift
+#              | shift GT shift
+#              | shift LEQ shift
+#              | shift GEQ shift
+#              | shift EQ shift
+#              | shift NEQ shift
 #              | bExpression LAND bExpression
 #              | bExpression LOR bExpression
 #              | LPAREN bExpression RPAREN
 #              | NEG bExpression
+#
+#   shift      : expression LSHIFT expression
+#              | expression RSHIFT expression
+#              | expression
 #
 #   expression : term PLUS term
 #              | term MINUS term
@@ -22,7 +27,8 @@
 #              | NAME
 #              | PLUS factor
 #              | MINUS factor
-#              | LPAREN expression RPAREN
+#              | LPAREN shift RPAREN
+#              | LBRACKET shift RBRACKET
 #
 # -----------------------------------------------------------------------------
 
@@ -34,7 +40,7 @@ from ply.yacc import yacc
 # All tokens must be named in advance.
 tokens = ( 'PLUS', 'MINUS', 'TIMES', 'DIVIDE', 'LPAREN', 'RPAREN',
            'NAME', 'HEXNUMBER', 'NUMBER', 'LT', 'GT', 'LEQ', 'GEQ', 'EQ', 'NEQ',
-           'NEG', 'LAND', 'LOR',
+           'NEG', 'LAND', 'LOR', 'LSHIFT', 'RSHIFT',
            'LBRACKET', 'RBRACKET', 'SIZE_KEYWORD', 'DOT')
 
 # Ignored characters
@@ -48,6 +54,9 @@ t_DIVIDE = r'/'
 t_LPAREN = r'\('
 t_RPAREN = r'\)'
 t_NAME = r'[a-zA-Z_][a-zA-Z0-9_]*'
+
+t_LSHIFT = r'<<'
+t_RSHIFT = r'>>'
 
 t_LT = r'<'
 t_GT = r'>'
@@ -98,12 +107,12 @@ def t_error(t):
 # specified in the docstring.
 def p_bExpression_bin(p):
     '''
-    bExpression : expression LT expression
-                | expression GT expression
-                | expression LEQ expression
-                | expression GEQ expression
-                | expression EQ expression
-                | expression NEQ expression
+    bExpression : shift LT shift
+                | shift GT shift
+                | shift LEQ shift
+                | shift GEQ shift
+                | shift EQ shift
+                | shift NEQ shift
                 | bExpression LAND bExpression
                 | bExpression LOR bExpression
     '''
@@ -140,6 +149,19 @@ def p_expression_term(p):
     '''
     p[0] = p[1]
 
+
+def p_shift(p):
+    '''
+    shift : expression LSHIFT expression
+          | expression RSHIFT expression
+          | expression
+    '''
+    # shift has lower precedence than +/-, and higher than comparisons
+    if len(p) == 4:
+        p[0] = ('binop', p[2], p[1], p[3])
+    else:
+        p[0] = p[1]
+
 def p_term(p):
     '''
     term : factor TIMES factor
@@ -175,20 +197,20 @@ def p_factor_unary(p):
 
 def p_factor_grouped(p):
     '''
-    factor : LPAREN expression RPAREN
+    factor : LPAREN shift RPAREN
     '''
-    # p[0] = ('grouped', p[2])
+    # parentheses now allow shift expressions
     p[0] = p[2]
 
 
 def p_factor_memory(p):
     '''
-    factor : LBRACKET expression RBRACKET
-           | LBRACKET expression RBRACKET DOT SIZE_KEYWORD
-           | LBRACKET expression PLUS expression RBRACKET
-           | LBRACKET expression PLUS expression RBRACKET DOT SIZE_KEYWORD
-           | LBRACKET expression MINUS expression RBRACKET
-           | LBRACKET expression MINUS expression RBRACKET DOT SIZE_KEYWORD
+    factor : LBRACKET shift RBRACKET
+        | LBRACKET shift RBRACKET DOT SIZE_KEYWORD
+        | LBRACKET shift PLUS shift RBRACKET
+        | LBRACKET shift PLUS shift RBRACKET DOT SIZE_KEYWORD
+        | LBRACKET shift MINUS shift RBRACKET
+        | LBRACKET shift MINUS shift RBRACKET DOT SIZE_KEYWORD
     '''
     # [expr]
     if len(p) == 4:
@@ -228,6 +250,7 @@ if __name__ == "__main__":
         '[x1 + 4] < 5',
         '[x0 + 16].word < 5',
         '[x0 - 8].word < 5',
+        'x0 < (2 << x1)',
     ]
     
     for test in test_cases:
