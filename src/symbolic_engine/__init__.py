@@ -62,6 +62,14 @@ from .cache_manager import (
 from .symbolic_executor import SymbolicExecutor
 from .equiv_checker import EquivalenceChecker
 
+# Sandbox for counterexample analysis
+from .sandbox import (
+    Sandbox,
+    ExecutionState,
+    StateDiff,
+    explain_inequivalence,
+)
+
 # Main engine
 from .engine import (
     SymbolicEngine,
@@ -112,6 +120,12 @@ __all__ = [
     # Components
     'SymbolicExecutor',
     'EquivalenceChecker',
+    
+    # Sandbox
+    'Sandbox',
+    'ExecutionState',
+    'StateDiff',
+    'explain_inequivalence',
     
     # Main engine
     'SymbolicEngine',

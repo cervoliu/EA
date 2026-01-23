@@ -789,6 +789,29 @@ class SymbolicEngine:
         """Clear all rodata constraints."""
         self._rodata_constraints.clear()
     
+    def _extract_rodata_constraints(self, path: str) -> None:
+        """
+        Extract rodata constraints from an ELF file without loading into context.
+        
+        This populates _rodata_constraints so that equivalence checking
+        will use the correct memory constraints.
+        
+        Args:
+            path: Path to ELF file
+        """
+        if not path.endswith('.s') and lief:
+            try:
+                binary = lief.parse(path)
+                if binary:
+                    for sec in binary.sections:
+                        if sec.name and sec.name.startswith('.rodata') and sec.size > 0:
+                            vma = sec.virtual_address
+                            content = bytes(sec.content)
+                            for i, byte_val in enumerate(content):
+                                self.add_rodata_constraint(vma + i, byte_val)
+            except Exception as e:
+                self.logger.warning(f"Failed to extract rodata from {path}: {e}")
+    
     def addPreCond(self, preCond) -> None:
         """
         Add a precondition constraint.
@@ -1016,6 +1039,10 @@ class SymbolicEngine:
         Returns:
             List of (reg_expr, memory, path_condition) tuples
         """
+        # Extract rodata constraints from ELF for use in equivalence checking
+        # This ensures the solver won't assign arbitrary values to read-only memory
+        self._extract_rodata_constraints(path)
+        
         # Create executor with current settings
         executor = SymbolicExecutor(
             arch=self.arch,
@@ -1393,6 +1420,58 @@ class SymbolicEngine:
         """Dump counterexample to JSON file."""
         with open(outputPath, 'w') as f:
             json.dump(cex, f, indent=2)
+    
+    def explainCounterexample(
+        self,
+        program1_path: str,
+        program2_path: str,
+        counterexample: dict,
+        show_instructions: bool = False,
+        output_format: str = "text",
+        return_reg_only: bool = True
+    ) -> str:
+        """
+        Explain why a counterexample causes inequivalence between two programs.
+        
+        This method uses a sandbox to concretely execute both programs with
+        the counterexample inputs and compare their output states.
+        
+        Args:
+            program1_path: Path to first program
+            program2_path: Path to second program
+            counterexample: Counterexample dictionary from equivalence checking
+            show_instructions: If True, include instruction traces
+            output_format: "text" for human-readable, "json" for structured output
+            return_reg_only: If True, only show return register difference (default True)
+            
+        Returns:
+            Explanation string showing input state and output differences
+            
+        Example:
+            result, cex = engine.check2AsmEquivalence(path1, path2)
+            if not result and cex:
+                print(engine.explainCounterexample(path1, path2, cex))
+        """
+        from .sandbox import Sandbox
+        
+        sandbox = Sandbox(
+            arch=self.arch,
+            text_addr=self.text_addr,
+            logger=self.logger
+        )
+        
+        # If return_reg_only, only compare the return register
+        compare_regs = [self.ret_reg_name] if return_reg_only and self.ret_reg_name else None
+        
+        return sandbox.explain_counterexample(
+            program1_path,
+            program2_path,
+            counterexample,
+            entry_func=self.entry_func,
+            compare_registers=compare_regs,
+            record_instructions=show_instructions,
+            output_format=output_format
+        )
 
 
 # Convenience function
