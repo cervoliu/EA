@@ -1171,7 +1171,7 @@ class SymbolicEngine:
         path1: str,
         path2: str,
         cexPath: Optional[str] = None
-    ) -> Tuple[bool, Optional[dict]]:
+    ) -> Tuple[Optional[bool], Optional[dict]]:
         """
         Check equivalence between two programs.
         
@@ -1189,10 +1189,25 @@ class SymbolicEngine:
         # Execute first program
         with self.time_tracker.track_sym_exe():
             result1 = self.symbolicExecution(path1)
+
+        # If no paths are found for the first program, skip the second to save time
+        # and mark the result as unknown.
+        if not result1:
+            self.logger.warning("No execution result for program 1; marking result as UNKNOWN and skipping further checks.")
+            self.time_tracker.show(self.logger)
+            self.cache_manager.log_statistics(self.logger)
+            return None, None
         
         # Execute second program  
         with self.time_tracker.track_sym_exe():
             result2 = self.symbolicExecution(path2)
+
+        # If no paths are found for the second program, mark the result as unknown.
+        if not result2:
+            self.logger.warning("No execution result for program 2; marking result as UNKNOWN.")
+            self.time_tracker.show(self.logger)
+            self.cache_manager.log_statistics(self.logger)
+            return None, None
         
         # Check equivalence
         with self.time_tracker.track_eq_check():

@@ -5,6 +5,7 @@ import os
 class CheckStatus(Enum):
     EQUIV = auto()
     INEQUIV = auto()
+    UNKNOWN = auto() # No available path collected for comparison 
     TIMEOUT = auto()
     ERROR = auto()
 
@@ -25,17 +26,17 @@ class CheckResult:
         self.message = message
 
     def __str__(self):
-        if self.status == CheckStatus.TIMEOUT:
-            return f"Result: TIMEOUT: {self.message}"
-        elif self.status == CheckStatus.ERROR:
-            return f"Result: ERROR: {self.message}"
-        else:
-            return  f"Result: status={self.status.name}\n" + \
-                    f"runtime={self.runtime}\n" + \
-                    f"solvertime={self.solvertime}\n" + \
-                    f"solvercalls={self.solvercalls}\n" + \
-                    f"simptime={self.simptime}\n" + \
-                    f"simpcalls={self.simpcalls}\n"
+        # abnormal ends
+        if self.status in (CheckStatus.TIMEOUT, CheckStatus.ERROR, CheckStatus.UNKNOWN):
+            detail = self.message or ""
+            return f"Result: {self.status.name}: {detail}".rstrip()
+        # normal ends
+        return  f"Result: status={self.status.name}\n" + \
+                f"runtime={self.runtime}\n" + \
+                f"solvertime={self.solvertime}\n" + \
+                f"solvercalls={self.solvercalls}\n" + \
+                f"simptime={self.simptime}\n" + \
+                f"simpcalls={self.simpcalls}\n"
         
 class CheckResultAggregator:
     def __init__(self):

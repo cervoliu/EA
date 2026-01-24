@@ -18,10 +18,10 @@ parser = create_experiment_parser(description='Experiment settings.')
 
 args = parser.parse_args()
 
-base_path = "/home/cervol/EA_x86"
+# Use script directory as base path
+base_path = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 save_path = f"{base_path}/{args.save_dir}"
 data_path = f"{base_path}/{args.data_dir}"
-# data_path = "/home/cervol/EA/data/newlib-mini/"
 
 include_files = set()
 # include_files = set({"wmemchr"})
@@ -110,12 +110,15 @@ def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
         solvercalls = engine.timeTracker.solver_calls
         simptime = sum(engine.timeTracker.simp_usr) + sum(engine.timeTracker.simp_sys)
         simpcalls = engine.timeTracker.simp_calls
-        return CheckResult(CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV,
+        status = CheckStatus.UNKNOWN if equivalence is None else (CheckStatus.EQUIV if equivalence else CheckStatus.INEQUIV)
+        message = "No execution paths found" if status == CheckStatus.UNKNOWN else ""
+        return CheckResult(status,
                            runtime=runtime,
                            solvertime=solvertime,
                            solvercalls=solvercalls,
                            simptime=simptime,
-                           simpcalls=simpcalls
+                           simpcalls=simpcalls,
+                           message=message
                            )
     except (FunctionTimedOut, TimeoutError) as e:
         if isinstance(e, FunctionTimedOut):
@@ -125,6 +128,7 @@ def checkEquivalence(asmFile1: str, asmFile2: str) -> CheckResult:
         return CheckResult(CheckStatus.TIMEOUT, message=timeoutReason)
     except Exception as e:
         return CheckResult(CheckStatus.ERROR, message=str(e))
+
 
 if __name__ == "__main__":
 
@@ -200,6 +204,8 @@ if __name__ == "__main__":
                 logger.warning(f"Timeout when comparing {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.ERROR:
                 logger.error(f"Error when comparing {ver_i} and {ver_j}: {pair_res.message}")
+            elif pair_res.status == CheckStatus.UNKNOWN:
+                logger.warning(f"Unknown equivalence between {ver_i} and {ver_j}: {pair_res.message}")
             elif pair_res.status == CheckStatus.INEQUIV:
                 logger.warning(f"Non-equivalence detected between {ver_i} and {ver_j}")
             return pair_res.status != CheckStatus.TIMEOUT and pair_res.status != CheckStatus.ERROR
