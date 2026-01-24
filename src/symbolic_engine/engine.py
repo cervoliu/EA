@@ -791,10 +791,13 @@ class SymbolicEngine:
     
     def _extract_rodata_constraints(self, path: str) -> None:
         """
-        Extract rodata constraints from an ELF file without loading into context.
+        Extract memory constraints from an ELF file without loading into context.
         
         This populates _rodata_constraints so that equivalence checking
-        will use the correct memory constraints.
+        will use the correct memory constraints for:
+        - .rodata: Read-only data (constants, string literals)
+        - .data: Initialized global/static variables
+        - .bss: Uninitialized global/static variables (zero-initialized)
         
         Args:
             path: Path to ELF file
@@ -804,13 +807,27 @@ class SymbolicEngine:
                 binary = lief.parse(path)
                 if binary:
                     for sec in binary.sections:
+                        # Handle .rodata sections (read-only constants)
                         if sec.name and sec.name.startswith('.rodata') and sec.size > 0:
                             vma = sec.virtual_address
                             content = bytes(sec.content)
                             for i, byte_val in enumerate(content):
                                 self.add_rodata_constraint(vma + i, byte_val)
+                        
+                        # Handle .data sections (initialized global/static variables)
+                        elif sec.name and sec.name == '.data' and sec.size > 0:
+                            vma = sec.virtual_address
+                            content = bytes(sec.content)
+                            for i, byte_val in enumerate(content):
+                                self.add_rodata_constraint(vma + i, byte_val)
+                        
+                        # Handle .bss sections (zero-initialized global/static variables)
+                        elif sec.name and sec.name == '.bss' and sec.size > 0:
+                            vma = sec.virtual_address
+                            for i in range(sec.size):
+                                self.add_rodata_constraint(vma + i, 0)
             except Exception as e:
-                self.logger.warning(f"Failed to extract rodata from {path}: {e}")
+                self.logger.warning(f"Failed to extract memory constraints from {path}: {e}")
     
     def addPreCond(self, preCond) -> None:
         """

@@ -388,7 +388,7 @@ class SymbolicExecutor:
         self.text_addr = start_vma
         self.ctx.EA_setOnlyConcreteMemoryAreaValue(self.text_addr, bytes(assembled), False)
         
-        # Load .rodata sections
+        # Load .rodata sections (read-only data)
         for sec in binary.sections:
             if sec.name and sec.name.startswith('.rodata') and sec.size > 0:
                 vma = sec.virtual_address
@@ -400,6 +400,23 @@ class SymbolicExecutor:
                 for i, byte_val in enumerate(content):
                     mem_ast = self.ctx.getMemoryAst(MemoryAccess(vma + i, CPUSIZE.BYTE))
                     self.pre_cond.append(ast.equal(mem_ast, ast.bv(byte_val, 8)))
+        
+        # Load .data sections (initialized global/static variables)
+        for sec in binary.sections:
+            if sec.name and sec.name == '.data' and sec.size > 0:
+                vma = sec.virtual_address
+                content = bytes(sec.content)
+                self.ctx.EA_setOnlyConcreteMemoryAreaValue(vma, content, False)
+                self._logger.debug(f"Loaded .data section: 0x{vma:x} - 0x{vma + len(content):x} ({len(content)} bytes)")
+        
+        # Load .bss sections (uninitialized global/static variables - zero initialized)
+        for sec in binary.sections:
+            if sec.name and sec.name == '.bss' and sec.size > 0:
+                vma = sec.virtual_address
+                # .bss is zero-initialized at load time
+                zero_content = bytes(sec.size)
+                self.ctx.EA_setOnlyConcreteMemoryAreaValue(vma, zero_content, False)
+                self._logger.debug(f"Loaded .bss section: 0x{vma:x} - 0x{vma + sec.size:x} ({sec.size} bytes, zero-initialized)")
     
     def load_program(self, path: str) -> None:
         """

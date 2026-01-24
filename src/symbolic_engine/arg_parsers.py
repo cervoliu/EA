@@ -234,8 +234,8 @@ def add_experiment_args(parser: argparse.ArgumentParser) -> None:
     group.add_argument(
         '--data_dir', '-dd',
         type=str,
-        default='data/newlib-clean',
-        help='Directory of dataset (default: data/newlib-clean)'
+        default='../newlib-bench/newlib-x64-elf',
+        help='Directory of dataset (default: ../newlib-bench/newlib-x64-elf)'
     )
 
 
