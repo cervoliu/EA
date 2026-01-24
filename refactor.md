@@ -31,3 +31,12 @@ Both sections are now loaded into concrete memory for correct execution
     - Extended to extract constraints for `.bss` section (zero values)
 
 These constraints are used during equivalence checking to ensure the solver assigns correct memory values.
+
+
+### Issue #3
+
+Problem: RPC (Path Compatiblity Cache) does not take into account precondition. This may lead to error when precondition differs across regression checking versions (most possibly different `.rodata` layout). 
+
+Fixes:
+
+In `equiv_checker.py`, include `self.pre_cond` as part of the key of RPC.

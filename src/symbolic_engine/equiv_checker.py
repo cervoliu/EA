@@ -586,6 +586,9 @@ class EquivalenceChecker:
         
         cm = self.cache_manager
         
+        # Compute precondition hash for RPC key (to make cache context-aware)
+        pre_cond_hash = frozenset(map(self.simplify_ast, self.pre_cond)) if self.pre_cond else frozenset()
+        
         # Initialize path caches on first run
         if self._first_run and (cm.use_epc or cm.use_rpc):
             self._first_run = False
@@ -597,7 +600,9 @@ class EquivalenceChecker:
                     cm.eq_path_reg_cache.put(pc_list1, self.simplify_ast(self._dummy_reg == reg1))
                     cm.eq_path_mem_cache.put(pc_list1, self.simplify_ast(self._dummy_mem == mem1))
                 if cm.use_rpc:
-                    cm.rpc.put(pc_list1, [idx])
+                    # Include pre_cond_hash in key to make cache context-aware
+                    rpc_key = pc_list1 | set(pre_cond_hash)
+                    cm.rpc.put(rpc_key, [idx])
         
         # Check for cached inequivalence
         if cm.use_ipc:
@@ -632,7 +637,9 @@ class EquivalenceChecker:
             # Get candidate indices from RPC
             indices = list(range(len(result1)))
             if cm.use_rpc:
-                hit, idset = cm.rpc.query_subset(pc_list2)
+                # Include pre_cond_hash in key to make cache context-aware
+                rpc_key = pc_list2 | set(pre_cond_hash)
+                hit, idset = cm.rpc.query_subset(rpc_key)
                 if hit:
                     self._logger.info("RPC hit.")
                     indices = idset
@@ -701,7 +708,9 @@ class EquivalenceChecker:
                 cm.eq_path_reg_cache.put(pc_list2, reg2_hash)
                 cm.eq_path_mem_cache.put(pc_list2, mem2_hash)
             if cm.use_rpc and len(compatible_ids) < len(indices):
-                cm.rpc.put(pc_list2, compatible_ids)
+                # Include pre_cond_hash in key to make cache context-aware
+                rpc_key = pc_list2 | set(pre_cond_hash)
+                cm.rpc.put(rpc_key, compatible_ids)
         
         self._logger.info("RESULT: Equivalent.")
         return True, None
