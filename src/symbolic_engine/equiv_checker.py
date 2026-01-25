@@ -478,16 +478,16 @@ class EquivalenceChecker:
                 for i in range(1, len(delta)):
                     lst = ast.bv(v + delta[i - 1], w)
                     cur = ast.bv(v + delta[i], w)
-                    interval = ast.land([ast.bvsgt(reg_ast, lst), ast.bvsle(reg_ast, cur)])
+                    interval = ast.land([ast.bvugt(reg_ast, lst), ast.bvule(reg_ast, cur)])
                     constraints.append(ast.lnot(interval))
                     
                     lst = ast.bv(v - delta[i - 1], w)
                     cur = ast.bv(v - delta[i], w)
-                    interval = ast.land([ast.bvslt(reg_ast, lst), ast.bvsge(reg_ast, cur)])
+                    interval = ast.land([ast.bvult(reg_ast, lst), ast.bvuge(reg_ast, cur)])
                     constraints.append(ast.lnot(interval))
                 
-                constraints.append(ast.bvsge(reg_ast, ast.bv(v - delta[-1], w)))
-                constraints.append(ast.bvsle(reg_ast, ast.bv(v + delta[-1], w)))
+                constraints.append(ast.bvuge(reg_ast, ast.bv(v - delta[-1], w)))
+                constraints.append(ast.bvule(reg_ast, ast.bv(v + delta[-1], w)))
                 
             elif k.getType() == SYMBOLIC.MEMORY_VARIABLE:
                 alias = k.getAlias()

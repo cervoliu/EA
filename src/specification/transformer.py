@@ -68,20 +68,20 @@ def transform_binop(ast, ctx: TritonContext):
             else:
                 node2 = astCtx.zx(size1 - size2, node2)
     nodeList = [node1, node2]
-    # NOTE: currently we consider the cmp is signed
+    # NOTE: currently we consider the cmp is unsigned
 
     if strict_match(t_LAND, binop):
         return astCtx.land(nodeList)
     elif strict_match(t_LOR, binop):
         return astCtx.lor(nodeList)
     elif strict_match(t_LT, binop):
-        return astCtx.bvslt(node1, node2)
+        return astCtx.bvult(node1, node2)
     elif strict_match(t_GT, binop):
-        return astCtx.bvsgt(node1, node2)
+        return astCtx.bvugt(node1, node2)
     elif strict_match(t_LEQ, binop):
-        return astCtx.bvsle(node1, node2)
+        return astCtx.bvule(node1, node2)
     elif strict_match(t_GEQ, binop):
-        return astCtx.bvsge(node1, node2)
+        return astCtx.bvuge(node1, node2)
     elif strict_match(t_NEQ, binop):
         return astCtx.lnot(astCtx.equal(node1, node2))
     elif strict_match(t_EQ, binop):
@@ -93,7 +93,7 @@ def transform_binop(ast, ctx: TritonContext):
     elif strict_match(t_TIMES, binop):
         return astCtx.bvmul(node1, node2)
     elif strict_match(t_DIVIDE, binop):
-        return astCtx.bvsdiv(node1, node2)
+        return astCtx.bvudiv(node1, node2)
     else:
         raise TypeError(f"{ast} is not a valid binop node")
 
