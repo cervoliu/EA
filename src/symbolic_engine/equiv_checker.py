@@ -594,21 +594,20 @@ class EquivalenceChecker:
             self._first_run = False
             for idx, path1 in enumerate(result1):
                 reg1, mem1, pc1 = path1
-                pc_list1 = set(map(self.simplify_ast, self.split_land_node(pc1)))
+                # assert self.check_redundant(ast.land(self.pre_cond + [pc1])), "Precondition inconsistent with path condition."
+                pc_list1 = pre_cond_hash | set(map(self.simplify_ast, self.split_land_node(pc1)))
                 
                 if cm.use_epc:
                     cm.eq_path_reg_cache.put(pc_list1, self.simplify_ast(self._dummy_reg == reg1))
                     cm.eq_path_mem_cache.put(pc_list1, self.simplify_ast(self._dummy_mem == mem1))
                 if cm.use_rpc:
-                    # Include pre_cond_hash in key to make cache context-aware
-                    rpc_key = pc_list1 | set(pre_cond_hash)
-                    cm.rpc.put(rpc_key, [idx])
+                    cm.rpc.put(pc_list1, [idx])
         
         # Check for cached inequivalence
         if cm.use_ipc:
             for res2 in result2:
                 reg2, mem2, pc2 = res2
-                pc_list2 = set(map(self.simplify_ast, self.split_land_node(pc2)))
+                pc_list2 = pre_cond_hash | set(map(self.simplify_ast, self.split_land_node(pc2)))
                 reg2_hash = self.simplify_ast(self._dummy_reg == reg2)
                 mem2_hash = self.simplify_ast(self._dummy_mem == mem2)
                 
@@ -621,7 +620,7 @@ class EquivalenceChecker:
             reg2, mem2, pc2 = res2
             
             if cm.use_epc or cm.use_rpc:
-                pc_list2 = set(map(self.simplify_ast, self.split_land_node(pc2)))
+                pc_list2 = pre_cond_hash | set(map(self.simplify_ast, self.split_land_node(pc2)))
             
             skip_reg = reg2 is None
             skip_mem = False
@@ -638,7 +637,7 @@ class EquivalenceChecker:
             indices = list(range(len(result1)))
             if cm.use_rpc:
                 # Include pre_cond_hash in key to make cache context-aware
-                rpc_key = pc_list2 | set(pre_cond_hash)
+                rpc_key = pc_list2
                 hit, idset = cm.rpc.query_subset(rpc_key)
                 if hit:
                     self._logger.info("RPC hit.")
@@ -657,9 +656,10 @@ class EquivalenceChecker:
                 
                 # Check register equivalence
                 if not skip_reg:
+                    reg_cex_cond = self.pre_cond + [pc2, pc1, reg1 != reg2]    
                     if cm.use_model_reuse:
                         for mc in cm.reg_model_cache.get(idx):
-                            sat, model = self._solve([mc, pc2, reg1 != reg2])
+                            sat, model = self._solve([mc] + reg_cex_cond)
                             if sat:
                                 self._logger.info(f"Model reuse hit. Path id: {idx}")
                                 self._logger.info("RESULT: Register Inequivalence.")
@@ -667,13 +667,13 @@ class EquivalenceChecker:
                                 return False, mc
                         cm.reg_model_cache.misscnt += 1
                     
-                    sat, model = self._solve([pc2, pc1, reg1 != reg2])
+                    sat, model = self._solve(reg_cex_cond)
                     if sat:
                         self._logger.info("RESULT: Register Inequivalence.")
                         if cm.use_model_reuse and model:
                             mc = self.interval_constraint(model)
                             if cm.use_model_generalize:
-                                mc = self.interval_generalize(mc, ast.land([pc2, pc1, reg1 != reg2]))
+                                mc = self.interval_generalize(mc, ast.land(reg_cex_cond))
                             cm.reg_model_cache.add(idx, mc)
                         if cm.use_ipc:
                             cm.ineq_path_reg_cache.put(pc_list2, reg2_hash)
@@ -681,9 +681,10 @@ class EquivalenceChecker:
                 
                 # Check memory equivalence
                 if not skip_mem:
+                    mem_cex_cond = self.pre_cond + [pc2, pc1, mem1 != mem2]
                     if cm.use_model_reuse:
                         for mc in cm.mem_model_cache.get(idx):
-                            sat, model = self._solve([mc, pc2, mem1 != mem2])
+                            sat, model = self._solve([mc] + mem_cex_cond)
                             if sat:
                                 self._logger.info(f"Model reuse hit. Path id: {idx}")
                                 self._logger.info("RESULT: Memory Inequivalence.")
@@ -691,13 +692,13 @@ class EquivalenceChecker:
                                 return False, mc
                         cm.mem_model_cache.misscnt += 1
                     
-                    sat, model = self._solve([pc2, pc1, mem1 != mem2])
+                    sat, model = self._solve(mem_cex_cond)
                     if sat:
                         self._logger.info("RESULT: Memory Inequivalence.")
                         if cm.use_model_reuse and model:
                             mc = self.interval_constraint(model)
                             if cm.use_model_generalize:
-                                mc = self.interval_generalize(mc, ast.land([pc2, pc1, mem1 != mem2]))
+                                mc = self.interval_generalize(mc, ast.land(mem_cex_cond))
                             cm.mem_model_cache.add(idx, mc)
                         if cm.use_ipc:
                             cm.ineq_path_mem_cache.put(pc_list2, mem2_hash)
@@ -708,9 +709,7 @@ class EquivalenceChecker:
                 cm.eq_path_reg_cache.put(pc_list2, reg2_hash)
                 cm.eq_path_mem_cache.put(pc_list2, mem2_hash)
             if cm.use_rpc and len(compatible_ids) < len(indices):
-                # Include pre_cond_hash in key to make cache context-aware
-                rpc_key = pc_list2 | set(pre_cond_hash)
-                cm.rpc.put(rpc_key, compatible_ids)
+                cm.rpc.put(pc_list2, compatible_ids)
         
         self._logger.info("RESULT: Equivalent.")
         return True, None

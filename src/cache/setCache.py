@@ -18,7 +18,7 @@ class Trie:
             node = node.children[x]
         if node.val != None:
             if node.val != value:
-                raise RuntimeError("Inconsistent values for the same key.")
+                raise RuntimeWarning("Inconsistent values for the same key.")
             return False
         node.val = value
         return True
