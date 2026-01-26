@@ -24,44 +24,65 @@ class Trie:
         return True
 
     def query_subset(self, q: Set, node=None):
+        """
+        Iterative version to avoid recursion limit issues.
+        Find if any key in the trie is a subset of q.
+        """
         if node is None:
             node = self.root
-        if node.val is not None:
-            # If the node has a value, it means we found a subset
-            return node.val
-        for x in node.children:
-            if x not in q: continue
-            val = self.query_subset(q, node.children[x])
-            if val is not None:
-                return val
+        
+        # Use explicit stack: each entry is a node to explore
+        stack = [node]
+        
+        while stack:
+            current = stack.pop()
+            
+            # If this node has a value, we found a subset
+            if current.val is not None:
+                return current.val
+            
+            # Add children that are in q to the stack
+            for x in current.children:
+                if x in q:
+                    stack.append(current.children[x])
+        
         return None
     
     def query_superset(self, q: Set, node=None, i=0):
+        """
+        Iterative version to avoid recursion limit issues.
+        Find if any key in the trie is a superset of q.
+        """
         if node is None:
             node = self.root
             q = sorted(q)
-
-        if i == len(q):
-            # If we've matched all elements in q, we found a superset
-            if node.val is not None:
-                return node.val
-            # Even if current node is not a leaf, its descendants might be supersets
-            for x in node.children:
-                val = self.query_superset(q, node.children[x], i)
-                if val is not None:
-                    return val
-            raise RuntimeError("Should not reach here.")
         
-        for x in node.children:
-            if x > q[i]: continue
-            elif x == q[i]:
-                val = self.query_superset(q, node.children[x], i + 1)
-                if val is not None:
-                    return val
+        # Use explicit stack: each entry is (node, index_in_q)
+        stack = [(node, 0)]
+        
+        while stack:
+            current, idx = stack.pop()
+            
+            if idx == len(q):
+                # If we've matched all elements in q, check for superset
+                if current.val is not None:
+                    return current.val
+                # Even if current node is not a leaf, its descendants might be supersets
+                # Add all children with same index to continue searching
+                for x in current.children:
+                    stack.append((current.children[x], idx))
             else:
-                val = self.query_superset(q, node.children[x], i)
-                if val is not None:
-                    return val
+                # Need to match more elements
+                for x in current.children:
+                    if x > q[idx]:
+                        continue
+                    elif x == q[idx]:
+                        # Matched this element, advance index
+                        stack.append((current.children[x], idx + 1))
+                    else:
+                        # x < q[idx], skip this element but keep same index
+                        stack.append((current.children[x], idx))
+        
         return None
 
 class SetCache:
