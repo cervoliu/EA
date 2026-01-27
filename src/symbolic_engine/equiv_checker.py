@@ -409,13 +409,19 @@ class EquivalenceChecker:
                     stack_val = ast.store(stack_val, addr, ast.bv(v, width))
         
         # Add array constraints
+        # Note: After context reset, getSymbolicExpression(0/1) may return registers
+        # instead of memory arrays. Check the AST type before using.
         if mem_flag:
-            mem_ast = self.ctx.getSymbolicExpression(0).getAst()
-            constraints.append(ast.equal(mem_ast, mem_val))
+            expr0 = self.ctx.getSymbolicExpression(0)
+            if expr0 and expr0.getAst().getType() == AST_NODE.ARRAY:
+                mem_ast = expr0.getAst()
+                constraints.append(ast.equal(mem_ast, mem_val))
         
         if self.stack_array and stack_flag:
-            stack_ast = self.ctx.getSymbolicExpression(1).getAst()
-            constraints.append(ast.equal(stack_ast, stack_val))
+            expr1 = self.ctx.getSymbolicExpression(1)
+            if expr1 and expr1.getAst().getType() == AST_NODE.ARRAY:
+                stack_ast = expr1.getAst()
+                constraints.append(ast.equal(stack_ast, stack_val))
         
         if as_list:
             return constraints
@@ -500,19 +506,30 @@ class EquivalenceChecker:
                     addr = int(alias.replace(STACK_MODEL_PREFIX, "0x"), 16)
                     stack_val = ast.store(stack_val, addr, ast.bv(v, width))
         
+        # Note: After context reset, getSymbolicExpression(0/1) may return registers
+        # instead of memory arrays. Check the AST type before using.
         if mem_flag:
-            mem_ast = self.ctx.getSymbolicExpression(0).getAst()
-            constraints.append(ast.equal(mem_ast, mem_val))
+            expr0 = self.ctx.getSymbolicExpression(0)
+            if expr0 and expr0.getAst().getType() == AST_NODE.ARRAY:
+                mem_ast = expr0.getAst()
+                constraints.append(ast.equal(mem_ast, mem_val))
         
         if self.stack_array and stack_flag:
-            stack_ast = self.ctx.getSymbolicExpression(1).getAst()
-            constraints.append(ast.equal(stack_ast, stack_val))
+            expr1 = self.ctx.getSymbolicExpression(1)
+            if expr1 and expr1.getAst().getType() == AST_NODE.ARRAY:
+                stack_ast = expr1.getAst()
+                constraints.append(ast.equal(stack_ast, stack_val))
         
         return constraints
     
     def interval_generalize(self, interval_constraint: List, formula) -> Any:
         """Generalize model constraint using intervals."""
         ast = self.ctx.getAstContext()
+        
+        # Handle edge case: if interval_constraint is empty, return True (no constraint)
+        if not interval_constraint:
+            return ast.bvtrue()
+        
         constraint = interval_constraint + [ast.lnot(formula)]
         
         core, status, solving_time = self.ctx.getUnsatCore(
@@ -525,7 +542,13 @@ class EquivalenceChecker:
             raise RuntimeError("Model is not a model of formula")
         elif status == SOLVER_STATE.UNSAT:
             new_list = [interval_constraint[i] for i in core if i < len(interval_constraint)]
-            return ast.land(new_list)
+            # Handle edge case: ast.land requires at least 2 children
+            if len(new_list) == 0:
+                return ast.bvtrue()
+            elif len(new_list) == 1:
+                return new_list[0]
+            else:
+                return ast.land(new_list)
     
     def weaker_model(self, mc, formula) -> Any:
         """Find a weaker model constraint."""
@@ -666,7 +689,8 @@ class EquivalenceChecker:
                                 self._logger.info(f"Model reuse hit. Path id: {idx}")
                                 self._logger.info("RESULT: Register Inequivalence.")
                                 cm.reg_model_cache.hitcnt += 1
-                                return False, mc
+                                # Return None for model since we only have the constraint, not the original model
+                                return False, None
                         cm.reg_model_cache.misscnt += 1
                     
                     sat, model = self._solve(reg_cex_cond)
@@ -691,7 +715,8 @@ class EquivalenceChecker:
                                 self._logger.info(f"Model reuse hit. Path id: {idx}")
                                 self._logger.info("RESULT: Memory Inequivalence.")
                                 cm.mem_model_cache.hitcnt += 1
-                                return False, mc
+                                # Return None for model since we only have the constraint, not the original model
+                                return False, None
                         cm.mem_model_cache.misscnt += 1
                     
                     sat, model = self._solve(mem_cex_cond)
