@@ -154,8 +154,13 @@ class SymbolicExecutor:
         self.pre_cond: List = []
         self.pre_cond_file: str = ""
         
-        # Return statement bytes (architecture-specific)
-        self._ret_bytes = bytes.fromhex(asmStr2Byte("ret", method=DEF_ASM_METHOD)[0])
+        # Return statement bytes (architecture-specific constants)
+        if self.arch == Architecture.X86_64:
+            self._ret_bytes = b'\xc3'  # x86_64 ret opcode
+        elif self.arch == Architecture.AARCH64:
+            self._ret_bytes = b'\xc0\x03\x5f\xd6'  # AArch64 ret opcode (little-endian)
+        else:
+            raise ValueError(f"Unsupported architecture: {self.arch}")
     
     @property
     def logger(self) -> logging.Logger:

@@ -269,9 +269,6 @@ class SymbolicEngine:
         # Caches
         self.byte_cache: Dict[str, Tuple[bytes, int]] = {}
         
-        # Return bytes
-        self._ret_bytes = bytes.fromhex(asmStr2Byte("ret", method=DEF_ASM_METHOD)[0])
-        
         # First run flag
         self._first_run = True
         
