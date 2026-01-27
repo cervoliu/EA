@@ -594,9 +594,11 @@ class EquivalenceChecker:
             self._first_run = False
             for idx, path1 in enumerate(result1):
                 reg1, mem1, pc1 = path1
-                # assert self.check_redundant(ast.land(self.pre_cond + [pc1])), "Precondition inconsistent with path condition."
-                pc_list1 = pre_cond_hash | set(map(self.simplify_ast, self.split_land_node(pc1)))
-                
+                pc_list1 = set(map(self.simplify_ast, self.split_land_node(pc1)))
+                # we should not include pre_cond here, because pre_cond is actually 
+                # program 2's precond. Program 1's precond is overwritten.
+                # Currently we assume that both programs share memory constraints
+                # and user-specified preconditions.
                 if cm.use_epc:
                     cm.eq_path_reg_cache.put(pc_list1, self.simplify_ast(self._dummy_reg == reg1))
                     cm.eq_path_mem_cache.put(pc_list1, self.simplify_ast(self._dummy_mem == mem1))
