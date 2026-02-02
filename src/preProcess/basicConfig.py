@@ -8,11 +8,11 @@ DEF_BSS_ADDR = 0x600000
 
 DEF_ASM_METHOD="cross"
 
-REG_PREFFIX = "reg#"
-MEM_MODEL_PREFIX = "memory#x"
-STACK_MODEL_PREFIX = "stack#x"
-DEF_MEM_MODEL_PREFIX = "defMem"
-DEF_STACK_MODEL_PREFIX = "defStack"
+REG_PREFIX = "reg#"
+MEM_PREFIX = "memory#"
+STACK_PREFIX = "stack#"
+DEF_MEM_PREFIX = "defMem"
+DEF_STACK_PREFIX = "defStack"
 
 ks = Ks(KS_ARCH_ARM64, KS_MODE_LITTLE_ENDIAN)
 

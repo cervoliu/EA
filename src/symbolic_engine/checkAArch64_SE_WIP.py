@@ -57,6 +57,12 @@ class symbolic_engine:
         # utils
         self.byteCache: Dict[str, Tuple[bytes, int]] = dict()
         self.ctx = TritonContext(ARCH.AARCH64)
+        # Get the Register type from the context for isinstance checks
+        # FIXME: this is a temporary hack to get the Register type
+        # Since triton does not export Register type directly
+        # TODO: modify triton to export Register type
+        global Register
+        Register = type(self.ctx.getRegister('x0'))
         self.logger = logging.getLogger(self.identifier)
         # mem record
         self.read_mem = set()
@@ -251,6 +257,11 @@ class symbolic_engine:
         with open(outputPath, 'w') as f:
             json.dump(cex, f, indent=2)
 
+    def parseCexFromJson(self, cexPath) -> dict:
+        with open(cexPath, 'r') as f:
+            cex = json.load(f)
+        return cex
+
     def postProcess_cex(self, cex, path1, path2):
         def exec_cex(path):
             self.ctx.reset()
@@ -299,40 +310,40 @@ class symbolic_engine:
         # regularize seed
         rand_mem_flag = "rand_memory"
         regular_cex = {"flag": {rand_mem_flag: True}}
-        default_mem_value = cex.get(DEF_MEM_MODEL_PREFIX, 0x00)
-        default_stack_value = cex.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        default_mem_value = cex.get(DEF_MEM_PREFIX, 0x00)
+        default_stack_value = cex.get(DEF_STACK_PREFIX, 0x00)
         # memory
         for k, v in list(cex.items()):
-            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):
-                real_addr = int(k[len(MEM_MODEL_PREFIX): ], base=16)
+            if isinstance(k, str) and k.startswith(MEM_PREFIX):
+                real_addr = int(k[len(MEM_PREFIX): ], base=16)
                 if real_addr in usedMem:  # we filter unused mem
                     regular_cex[k] = v  # same
                 else:
                     self.logger.debug(f"Cex generation: filtered unused mem: {k}: {v}")
-            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):
+            elif isinstance(k, str) and k.startswith(STACK_PREFIX):
                 regular_cex[k] = v  # same
-            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
+            elif isinstance(k, str) and k.startswith(DEF_MEM_PREFIX):
                 # exists memory model
                 regular_cex["flag"][rand_mem_flag] = False
-            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
+            elif isinstance(k, str) and k.startswith(DEF_STACK_PREFIX):
                 pass # ignore
             else:   # register
-                regular_cex[REG_PREFFIX + k.getName()] = v
+                regular_cex[REG_PREFIX + k.getName()] = v
                 readReg.discard(k.getName())
             # endif
         # endfor
         # default register
         readReg.discard("pc")  # we dont need pc
         for reg_name in readReg:
-            regular_cex[REG_PREFFIX + reg_name] = 0
+            regular_cex[REG_PREFIX + reg_name] = 0
         # regularize mem
         for addr in usedMem:
             # count head 0
             zero_cnt = 16 - len(hex(addr)[2:])
             if self.solver == SOLVER.Z3:
-                key = MEM_MODEL_PREFIX + ('0' * zero_cnt) + hex(addr)[2:]
+                key = MEM_PREFIX + ('0' * zero_cnt) + hex(addr)[2:]
             elif self.solver == SOLVER.BITWUZLA:
-                key = MEM_MODEL_PREFIX + hex(addr)[2:]
+                key = MEM_PREFIX + hex(addr)[2:]
             else:
                 raise ValueError(f"Unexpected solver setting: {self.solver}")
             # Note: maybe buggy when add stack prefix? -- default to memory prefix
@@ -341,56 +352,69 @@ class symbolic_engine:
                 regular_cex[key] = default_mem_value
         # endfor
         # post process cex
-        regular_cex.pop(REG_PREFFIX + "xzr", None)
-        regular_cex.pop(REG_PREFFIX + "wzr", None)
+        regular_cex.pop(REG_PREFIX + "xzr", None)
+        regular_cex.pop(REG_PREFIX + "wzr", None)
         return regular_cex
 
     def seed_ctxt(self, seed: dict):
         """Seed registers and mems"""
+        for key, val in list(seed.items()):
+            if not isinstance(val, int):
+                # try to convert val to int
+                try:
+                    val = int(val, 0)
+                except ValueError:
+                    val = int(val, 16)
+                except Exception:
+                    self.logger.error(f"Invalid seed value: {val}. Must be an integer.")
+                    continue
+                seed[key] = val
+
         self.logger.debug(f"init seed... Seed: {seed}")
         # first set default value
-        default_mem_value = seed.get(DEF_MEM_MODEL_PREFIX, 0x00)
+        default_mem_value = seed.get(DEF_MEM_PREFIX, 0x00)
         self.ctx.EA_setDefaultMemoryValue(default_mem_value)
         self.logger.debug(f"setting the default memory value to {hex(default_mem_value)}")
-        default_stack_value = seed.get(DEF_STACK_MODEL_PREFIX, 0x00)
+        default_stack_value = seed.get(DEF_STACK_PREFIX, 0x00)
         self.ctx.EA_setDefaultStackValue(default_stack_value)
         self.logger.debug(f"setting the default stack value to {hex(default_stack_value)}")
 
-        # first set register
+        # set register
         for k, v in list(seed.items()):
-            if isinstance(k, str):
-                pass
-            else:
+            if isinstance(k, Register) and self.ctx.isRegister(k):
                 self.logger.debug(f"set register {k} to {v}")
                 self.ctx.setConcreteRegisterValue(k, v)
+            elif isinstance(k, str) and k.startswith(REG_PREFIX):
+                k = k.replace(REG_PREFIX, "")
+                reg = self.getRegisterByName(k)
+                if reg:
+                    self.logger.debug(f"set register {k} to {v}")
+                    self.ctx.setConcreteRegisterValue(reg, v)
+                else:
+                    self.logger.warning(f"register {k} not found")
 
+        # set memory
         for k, v in list(seed.items()):
-            if isinstance(k, str) and k.startswith(MEM_MODEL_PREFIX):                
-                k = k.replace(MEM_MODEL_PREFIX, "0x")
-                address = int(k, 16)
+            if isinstance(k, str) and k.startswith(MEM_PREFIX):                
+                addr_str = k.replace(MEM_PREFIX, "").strip()
+                try:
+                    address = int(addr_str, 0)
+                except ValueError:
+                    address = int(addr_str, 16)
                 value = v
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
                 self.logger.debug(f"setting the memory address {hex(address)} to byte {hex(v)}")
-            elif isinstance(k, str) and k.startswith(STACK_MODEL_PREFIX):  
-                k = k.replace(STACK_MODEL_PREFIX, "0x")
-                address = int(k, 16)
+            elif isinstance(k, str) and k.startswith(STACK_PREFIX):
+                addr_str = k.replace(STACK_PREFIX, "").strip()
+                try:
+                    address = int(addr_str, 0)
+                except ValueError:
+                    address = int(addr_str, 16)
                 value = v
                 memAccess = MemoryAccess(address, CPUSIZE.BYTE)
                 memAccess.setBaseRegister(self.ctx.registers.sp)
                 self.ctx.EA_setOnlyConcreteMemoryValue(memAccess, value, False)
-                self.logger.debug(f"setting the stack address {hex(address)} to byte {hex(v)}") 
-            elif isinstance(k, str) and k.startswith(DEF_MEM_MODEL_PREFIX):
-                pass # ignore
-            elif isinstance(k, str) and k.startswith(DEF_STACK_MODEL_PREFIX):
-                pass # ignore
-            else:
-                pass # register
-                # self.logger.debug(f"set register {k} to {v}")
-                # self.ctx.setConcreteRegisterValue(k, v)
-                # except TypeError:
-                #     self.ctx.setConcreteRegisterValue(self.ctx.getRegister(k), v.getValue())
-            # endif        
-        # endfor
+                self.logger.debug(f"setting the stack address {hex(address)} to byte {hex(v)}")
 
     def symbolize_all_regs(self):
         blockNames = {"wsp"}
@@ -628,7 +652,7 @@ class symbolic_engine:
         if self.preCond:
             ast = self.ctx.getAstContext()
             dummy = [ast.equal(ast.bvtrue(), ast.bvtrue())]
-            constraint = constraint = ast.land(dummy + self.preCond)
+            constraint = ast.land(dummy + self.preCond)
             self.logger.debug(f"Asking precondition constraint {constraint}...")
             model, status, _ = self.ctx.getModel(constraint, status=True, timeout=self.solverTimeout)
             self.logger.debug(f"Done precondition init model solving... Model: {model}")
