@@ -1,0 +1,2 @@
+cmp	w5, #0x60
+    ccmp	w6, #0x0, #0x4, gt

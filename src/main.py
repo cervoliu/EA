@@ -19,13 +19,25 @@ parser.add_argument('--retReg', '-rr', type=str, default='x0', help='The name of
 
 if __name__ == "__main__":
     args = parser.parse_args()
-    engine = symbolic_engine(loopBound=args.loopBound,
-                             callBound=args.callBound,
-                             sto=args.smtTimeout,
-                             directByte=args.directByte,
-                             retReg=args.retReg,
-                             verbose=not args.quiet,
-                             solver=args.solver)
+    # engine = symbolic_engine(loopBound=args.loopBound,
+    #                          callBound=args.callBound,
+    #                          sto=args.smtTimeout,
+    #                          directByte=args.directByte,
+    #                          retReg=args.retReg,
+    #                          verbose=not args.quiet,
+    #                          solver=args.solver)
+    
+    engine = symbolic_engine()
+    engine.logger.setLevel(logging.DEBUG)
+    cex = engine.parseCexFromJson("cex.json")
+    engine.seed_ctxt(cex)
+    engine.seed_emulate()
+    # Force symbolic execution to start from the provided cex as the initial seed
+    # so later calls to `symbolicExecution` will use this concrete input.
+    engine.generate_init_seed = lambda: [cex]
+    # Disable generation of new inputs from path constraints so we only use the injected cex
+    engine.disable_new_inputs = True
+    
     if args.stackArray:
         engine.enableStackArray()
     if args.specPath:

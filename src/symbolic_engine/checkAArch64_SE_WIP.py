@@ -397,19 +397,128 @@ class symbolic_engine:
         for k, v in list(seed.items()):
             if isinstance(k, str) and k.startswith(MEM_PREFIX):                
                 addr_str = k.replace(MEM_PREFIX, "").strip()
-                try:
-                    address = int(addr_str, 0)
-                except ValueError:
-                    address = int(addr_str, 16)
+                address = None
+
+                def try_parse_int(s):
+                    try:
+                        return int(s, 0)
+                    except Exception:
+                        try:
+                            return int(s, 16)
+                        except Exception:
+                            return None
+
+                # try straightforward numeric parsing first
+                address = try_parse_int(addr_str)
+
+                # if addr looks like 'x...' we must distinguish register-name (x2) vs solver-hex (x8000...)
+                if address is None and isinstance(addr_str, str) and addr_str.startswith('x'):
+                    tail = addr_str[1:]
+                    # if tail is purely digits and likely a register index (x0..x31), treat as register name
+                    if tail.isdigit() and 0 <= int(tail) <= 31:
+                        regname = addr_str
+                        regobj = self.getRegisterByName(regname)
+                        if regobj:
+                            # look for register value in seed under possible keys
+                            candidates = [regobj, REG_PREFIX + regname, regname]
+                            for ck in candidates:
+                                if ck in seed:
+                                    candidate_val = seed[ck]
+                                    if isinstance(candidate_val, int):
+                                        address = candidate_val
+                                        break
+                                    else:
+                                        parsed = try_parse_int(candidate_val)
+                                        if parsed is not None:
+                                            address = parsed
+                                            break
+                    else:
+                        # treat as solver hex like x800000... -> parse tail as hex
+                        parsed = try_parse_int(tail)
+                        if parsed is not None:
+                            address = parsed
+
+                # as a last attempt, if addr_str directly names a register (e.g., 'x2') even if not pure digit
+                if address is None:
+                    regobj = self.getRegisterByName(addr_str)
+                    if regobj:
+                        candidates = [regobj, REG_PREFIX + addr_str, addr_str]
+                        for ck in candidates:
+                            if ck in seed:
+                                candidate_val = seed[ck]
+                                if isinstance(candidate_val, int):
+                                    address = candidate_val
+                                    break
+                                else:
+                                    parsed = try_parse_int(candidate_val)
+                                    if parsed is not None:
+                                        address = parsed
+                                        break
+
+                if address is None:
+                    self.logger.error(f"Could not resolve memory address from key {k} (addr part '{addr_str}'), skipping.")
+                    continue
+
                 value = v
                 self.ctx.EA_setOnlyConcreteMemoryValue(MemoryAccess(address, CPUSIZE.BYTE), value, False)
                 self.logger.debug(f"setting the memory address {hex(address)} to byte {hex(v)}")
             elif isinstance(k, str) and k.startswith(STACK_PREFIX):
                 addr_str = k.replace(STACK_PREFIX, "").strip()
-                try:
-                    address = int(addr_str, 0)
-                except ValueError:
-                    address = int(addr_str, 16)
+                address = None
+
+                def try_parse_int_stack(s):
+                    try:
+                        return int(s, 0)
+                    except Exception:
+                        try:
+                            return int(s, 16)
+                        except Exception:
+                            return None
+
+                address = try_parse_int_stack(addr_str)
+                if address is None and isinstance(addr_str, str) and addr_str.startswith('x'):
+                    tail = addr_str[1:]
+                    if tail.isdigit() and 0 <= int(tail) <= 31:
+                        regname = addr_str
+                        regobj = self.getRegisterByName(regname)
+                        if regobj:
+                            candidates = [regobj, REG_PREFIX + regname, regname]
+                            for ck in candidates:
+                                if ck in seed:
+                                    candidate_val = seed[ck]
+                                    if isinstance(candidate_val, int):
+                                        address = candidate_val
+                                        break
+                                    else:
+                                        parsed = try_parse_int_stack(candidate_val)
+                                        if parsed is not None:
+                                            address = parsed
+                                            break
+                    else:
+                        parsed = try_parse_int_stack(tail)
+                        if parsed is not None:
+                            address = parsed
+
+                if address is None:
+                    regobj = self.getRegisterByName(addr_str)
+                    if regobj:
+                        candidates = [regobj, REG_PREFIX + addr_str, addr_str]
+                        for ck in candidates:
+                            if ck in seed:
+                                candidate_val = seed[ck]
+                                if isinstance(candidate_val, int):
+                                    address = candidate_val
+                                    break
+                                else:
+                                    parsed = try_parse_int_stack(candidate_val)
+                                    if parsed is not None:
+                                        address = parsed
+                                        break
+
+                if address is None:
+                    self.logger.error(f"Could not resolve stack address from key {k} (addr part '{addr_str}'), skipping.")
+                    continue
+
                 value = v
                 memAccess = MemoryAccess(address, CPUSIZE.BYTE)
                 memAccess.setBaseRegister(self.ctx.registers.sp)
@@ -489,10 +598,91 @@ class symbolic_engine:
 
             opcode = self.ctx.getConcreteMemoryAreaValue(pc, 4, False)
             instruction = Instruction(pc, opcode)
+
+            # Snapshot registers before executing this instruction
+            prev_regs = {}
+            try:
+                for reg in self.ctx.getAllRegisters():
+                    try:
+                        parent = self.ctx.getParentRegister(reg)
+                    except Exception:
+                        continue
+                    if reg.getId() == parent.getId():
+                        try:
+                            prev_regs[reg.getName()] = self.ctx.getConcreteRegisterValue(reg)
+                        except Exception:
+                            prev_regs[reg.getName()] = None
+            except Exception:
+                prev_regs = {}
+
+            # Clear per-instruction records so write_mem/read_reg only capture this instruction
+            self.clearAllRecord()
+
+            # Execute instruction
             self.ctx.processing(instruction)
 
             inst_str = instruction.getDisassembly()
-            self.logger.debug(f"After executing {instruction}")
+
+            # Snapshot registers after executing this instruction
+            after_regs = {}
+            try:
+                for reg in self.ctx.getAllRegisters():
+                    try:
+                        parent = self.ctx.getParentRegister(reg)
+                    except Exception:
+                        continue
+                    if reg.getId() == parent.getId():
+                        try:
+                            after_regs[reg.getName()] = self.ctx.getConcreteRegisterValue(reg)
+                        except Exception:
+                            after_regs[reg.getName()] = None
+            except Exception:
+                after_regs = {}
+
+            # Compute register changes
+            reg_changes = []
+            for k, nv in after_regs.items():
+                pv = prev_regs.get(k)
+                if pv is None and nv is not None:
+                    reg_changes.append((k, None, nv))
+                elif pv != nv:
+                    reg_changes.append((k, pv, nv))
+
+            # Collect memory writes for this instruction
+            mem_writes = []
+            for memAccess in self.write_mem:
+                try:
+                    addr = memAccess.getAddress()
+                    size = memAccess.getSize()
+                    val = self.ctx.getConcreteMemoryAreaValue(addr, size, False)
+                    # Normalize value to hex string
+                    if isinstance(val, int):
+                        mask = (1 << (size * 8)) - 1
+                        hexval = hex(val & mask)
+                    elif isinstance(val, (bytes, bytearray)):
+                        hexval = '0x' + ''.join(f"{b:02x}" for b in val)
+                    else:
+                        hexval = str(val)
+                    mem_writes.append((addr, size, hexval))
+                except Exception:
+                    continue
+
+            # Log a richer per-instruction report
+            if reg_changes or mem_writes:
+                self.logger.debug(f"After executing {instruction} -- Detailed changes:")
+                if reg_changes:
+                    for (name, pv, nv) in reg_changes:
+                        if pv is None:
+                            self.logger.debug(f"  REG {name}: (unset) -> {hex(nv) if isinstance(nv, int) else nv}")
+                        else:
+                            pv_s = hex(pv) if isinstance(pv, int) else pv
+                            nv_s = hex(nv) if isinstance(nv, int) else nv
+                            self.logger.debug(f"  REG {name}: {pv_s} -> {nv_s}")
+                if mem_writes:
+                    for (addr, size, hexval) in mem_writes:
+                        self.logger.debug(f"  MEM @[0x{addr:x}] (size={size}): {hexval}")
+            else:
+                self.logger.debug(f"After executing {instruction} -- No visible register/memory changes.")
             # if the instruction is function call (`bl` or `blr`)
             if inst_str.startswith("bl ") or inst_str.startswith("blr "):
                 stack_depth += 1
@@ -718,9 +908,14 @@ class symbolic_engine:
             generatedInput += [dict(seed)]
             del worklist[0]
 
-            newInputs = self.new_inputs(visitedBranches)
-            # for inputs in newInputs:
-            #     worklist += [dict(inputs)]
+            # By default, generate new inputs for untaken branches.
+            # If `self.disable_new_inputs` is set (e.g., from external script), skip exploration
+            # and only use the injected/initial seeds.
+            if getattr(self, 'disable_new_inputs', False):
+                newInputs = []
+            else:
+                newInputs = self.new_inputs(visitedBranches)
+
             for inputs in newInputs:
                 if inputs not in generatedInput and inputs not in worklist:
                     # note: not working for mem symbol
